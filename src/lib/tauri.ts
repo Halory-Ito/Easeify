@@ -1,0 +1,102 @@
+export interface TauriScannedFile {
+  path: string;
+  name: string;
+  relativePath: string;
+  size: number;
+  lastModifiedMs: number;
+}
+
+export function isTauriRuntime(): boolean {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+export async function pickNativeDirectory(): Promise<{ path: string; name: string } | null> {
+  if (!isTauriRuntime()) return null;
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const selected = await open({
+    directory: true,
+    multiple: false,
+    title: "选择本地音乐文件夹",
+  });
+  if (typeof selected !== "string" || !selected) {
+    return null;
+  }
+  const normalized = selected.replace(/[\\/]+$/, "");
+  const segments = normalized.split(/[\\/]/);
+  const name = segments[segments.length - 1] || normalized;
+  return { path: selected, name };
+}
+
+export async function scanNativeMusicFolder(dirPath: string): Promise<TauriScannedFile[]> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<TauriScannedFile[]>("scan_music_folder", { dirPath });
+}
+
+export async function readNativeFileBytes(filePath: string): Promise<Uint8Array> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  const buffer = await invoke<ArrayBuffer>("read_local_file_bytes", { filePath });
+  return new Uint8Array(buffer);
+}
+
+export async function toNativeAssetUrl(filePath: string): Promise<string> {
+  const { convertFileSrc } = await import("@tauri-apps/api/core");
+  return convertFileSrc(filePath);
+}
+
+export async function listNativeSystemFonts(): Promise<string[]> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<string[]>("list_system_fonts");
+}
+
+export async function revealNativeFileInFolder(filePath: string): Promise<void> {
+  if (!isTauriRuntime()) {
+    throw new Error("打开文件所在目录仅在桌面端应用中可用");
+  }
+  const { invoke } = await import("@tauri-apps/api/core");
+  await invoke<void>("reveal_in_folder", { filePath });
+}
+
+export async function minimizeNativeWindow(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  await getCurrentWindow().minimize();
+}
+
+export async function toggleMaximizeNativeWindow(): Promise<boolean> {
+  if (!isTauriRuntime()) return false;
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  const win = getCurrentWindow();
+  await win.toggleMaximize();
+  return win.isMaximized();
+}
+
+export async function closeNativeWindow(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  await getCurrentWindow().close();
+}
+
+export async function isNativeWindowMaximized(): Promise<boolean> {
+  if (!isTauriRuntime()) return false;
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  return getCurrentWindow().isMaximized();
+}
+
+export async function setNativeWindowDecorations(enabled: boolean): Promise<void> {
+  if (!isTauriRuntime()) return;
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  await getCurrentWindow().setDecorations(enabled);
+}
+
+export async function subscribeNativeWindowResize(
+  onResize: (maximized: boolean) => void,
+): Promise<() => void> {
+  if (!isTauriRuntime()) return () => {};
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  const win = getCurrentWindow();
+  const unlisten = await win.onResized(async () => {
+    const maximized = await win.isMaximized();
+    onResize(maximized);
+  });
+  return unlisten;
+}
