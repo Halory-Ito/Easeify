@@ -1,7 +1,12 @@
 import { expect, it, vi } from "vite-plus/test";
 import type { Track } from "@/lib/db/db";
 import { usePlayerStore } from "../stores/player-store";
-import { restorePosition, syncPlaybackSettings } from "./playback-session";
+import {
+  extractOnlineTrackSnapshots,
+  resolveRestoredTracks,
+  restorePosition,
+  syncPlaybackSettings,
+} from "./playback-session";
 
 it("upgrades volume-only settings and restores player preferences without autoplay", () => {
   const initial = usePlayerStore.getState();
@@ -71,6 +76,37 @@ it("restores the selected song paused in queue order after missing entries", () 
     currentTime: 32,
     duration: 90,
     isPlaying: false,
+    activeQuality: null,
+    activeOnlineLevel: null,
+  });
+});
+
+it("snapshots and restores online tracks even when absent from Dexie", () => {
+  const local = track("local:1");
+  const online: Track = {
+    id: "netease:4875306",
+    source: "netease",
+    sourceId: "4875306",
+    title: "Merry Christmas Mr. Lawrence",
+    artists: ["坂本龍一"],
+    album: "Merry Christmas Mr. Lawrence",
+    coverUrl: "https://p1.music.126.net/cover.jpg",
+    durationSec: 276,
+    liked: false,
+    addedAt: 1,
+  };
+  const snapshots = extractOnlineTrackSnapshots([local, online]);
+  expect(snapshots).toEqual({ [online.id]: online });
+
+  const resolved = resolveRestoredTracks([local.id, online.id], [local, undefined], snapshots);
+  expect(restorePosition(resolved, { id: online.id, seconds: 44 })).toEqual({
+    queue: [local, online],
+    currentIndex: 1,
+    currentTime: 44,
+    duration: 276,
+    isPlaying: false,
+    activeQuality: null,
+    activeOnlineLevel: null,
   });
 });
 it("drops stale progress when a track is deleted or finished", () => {

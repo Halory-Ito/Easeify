@@ -5,6 +5,7 @@ export interface ScraperSettings {
   provider: ScraperProviderId;
   neteaseCookie: string;
   autoScrape: boolean;
+  reportListening: boolean;
 }
 
 const SCRAPER_STORAGE_KEY = "easeify:scraper-settings";
@@ -14,6 +15,7 @@ const DEFAULT_SETTINGS: ScraperSettings = {
   provider: "netease",
   neteaseCookie: "",
   autoScrape: false,
+  reportListening: false,
 };
 
 export function readScraperSettings(): ScraperSettings {
@@ -25,6 +27,7 @@ export function readScraperSettings(): ScraperSettings {
     return {
       provider: parsed.provider === "netease" ? parsed.provider : "netease",
       neteaseCookie: typeof parsed.neteaseCookie === "string" ? parsed.neteaseCookie : "",
+      reportListening: parsed.reportListening === true,
       autoScrape: typeof parsed.autoScrape === "boolean" ? parsed.autoScrape : false,
     };
   } catch {
@@ -45,6 +48,7 @@ export function useScraperSettings(): {
   settings: ScraperSettings;
   setProvider: (provider: ScraperProviderId) => void;
   setNeteaseCookie: (cookie: string) => void;
+  setReportListening: (enabled: boolean) => void;
   setAutoScrape: (enabled: boolean) => void;
 } {
   const [settings, setSettings] = useState<ScraperSettings>(() => readScraperSettings());
@@ -79,7 +83,7 @@ export function useScraperSettings(): {
 
   const setNeteaseCookie = useCallback(
     (neteaseCookie: string) => {
-      update({ neteaseCookie: neteaseCookie.trim() });
+      update({ neteaseCookie: neteaseCookie.trim(), reportListening: false });
     },
     [update],
   );
@@ -91,5 +95,11 @@ export function useScraperSettings(): {
     [update],
   );
 
-  return { settings, setProvider, setNeteaseCookie, setAutoScrape };
+  return {
+    settings,
+    setProvider,
+    setNeteaseCookie,
+    setAutoScrape,
+    setReportListening: (reportListening: boolean) => update({ reportListening }),
+  };
 }

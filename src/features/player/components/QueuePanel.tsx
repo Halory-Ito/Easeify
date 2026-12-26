@@ -20,9 +20,9 @@ function QueueList() {
   return (
     <aside
       aria-label="播放列表"
-      className="flex w-[320px] shrink-0 flex-col overflow-hidden rounded-[var(--radius-surface)] bg-bg-surface shadow-[var(--shadow-heavy)] lg:w-[360px]"
+      className="flex w-full shrink-0 flex-col overflow-hidden rounded-[var(--radius-surface)] bg-bg-panel shadow-[var(--shadow-heavy)]"
     >
-      <div className="flex items-center gap-2 border-b border-border-dark/50 px-4 py-2.5">
+      <div className="flex items-center gap-2 px-4 py-2.5">
         <h2 className="font-[family-name:var(--font-title)] text-base font-bold">播放列表</h2>
         <span className="flex-1 text-xs text-text-muted">{queue.length} 首</span>
         <TooltipProvider>

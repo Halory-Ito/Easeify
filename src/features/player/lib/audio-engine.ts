@@ -1,12 +1,65 @@
+import { ListeningSession } from "./listening-session";
 import type { Track } from "@/lib/db/db";
 import { selectCurrentTrack, usePlayerStore } from "@/features/player/stores/player-store";
+
+const ownerKey = "easeify:playback-owner";
+const engineKey = Symbol.for("easeify.audio-engine");
+type PlayerWindow = Window & { [engineKey]?: AudioEngine };
 
 /**
  * Lightweight browser-only HTML5 Audio + Media Session controller.
  * Keeps high-frequency playback events out of React component trees.
  */
 class AudioEngine {
+  private constructor() {}
+
+  static instance() {
+    if (typeof window === "undefined") return new AudioEngine();
+    const host: PlayerWindow = window;
+    return (host[engineKey] ??= new AudioEngine());
+  }
+
+  private coordinatePlayback(audio: HTMLAudioElement) {
+    const owner = crypto.getRandomValues(new Uint32Array(4)).join("-");
+    const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(ownerKey);
+    const yieldPlayback = (other: string | null) => {
+      if (!other || other === owner || audio.paused) return;
+      try {
+        // Ignore delayed notifications if this window has since reclaimed playback.
+        if (localStorage.getItem(ownerKey) === owner) return;
+      } catch {
+        // BroadcastChannel also works when persistent storage is disabled.
+      }
+      audio.pause();
+      usePlayerStore.getState().setPlaying(false);
+    };
+    window.addEventListener("storage", (event) => {
+      if (event.key === ownerKey) yieldPlayback(event.newValue);
+    });
+    if (channel) channel.onmessage = (event) => yieldPlayback(event.data);
+    audio.addEventListener("play", () => {
+      if (audio.paused) return;
+      try {
+        localStorage.setItem(ownerKey, owner);
+      } catch {
+        // Fall back to the live channel.
+      }
+      channel?.postMessage(owner);
+    });
+  }
   private trackId?: string;
+  private track?: Track;
+  private session?: ListeningSession;
+  private pendingSeekSec: number | null = null;
+
+  stopSession(): void {
+    this.audio?.pause();
+    this.session?.finish();
+    this.session = undefined;
+    this.track = undefined;
+    this.trackId = undefined;
+    this.pendingSeekSec = null;
+  }
   private audio: HTMLAudioElement | null = null;
   private activeObjectUrl: string | null = null;
   private activeCoverObjectUrl: string | null = null;
@@ -17,8 +70,36 @@ class AudioEngine {
     }
     if (!this.audio) {
       const audio = new Audio();
+      this.coordinatePlayback(audio);
       audio.preload = "metadata";
+      const onPlaying = () => {
+        if (
+          !this.track ||
+          audio.paused ||
+          audio.seeking ||
+          audio.readyState < 2 ||
+          this.track.id !== selectCurrentTrack(usePlayerStore.getState())?.id
+        )
+          return;
+        this.session ??= new ListeningSession(this.track);
+        this.session.resume();
+      };
+      audio.addEventListener("playing", onPlaying);
+      for (const event of ["waiting", "seeking", "pause"]) {
+        audio.addEventListener(event, () => this.session?.suspend());
+      }
+      audio.addEventListener("seeked", () => {
+        if (audio.readyState >= 3) onPlaying();
+      });
+      window.addEventListener("pagehide", () => {
+        this.session?.finish();
+        this.session = undefined;
+      });
+      window.addEventListener("pageshow", (event) => {
+        if (event.persisted) onPlaying();
+      });
       audio.addEventListener("timeupdate", () => {
+        if (this.pendingSeekSec !== null) return;
         if (this.trackId !== selectCurrentTrack(usePlayerStore.getState())?.id) return;
         usePlayerStore.getState().setCurrentTime(audio.currentTime);
       });
@@ -26,11 +107,26 @@ class AudioEngine {
         if (Number.isFinite(audio.duration) && audio.duration > 0) {
           usePlayerStore.getState().setDuration(audio.duration);
         }
+        if (this.pendingSeekSec !== null) {
+          const target =
+            Number.isFinite(audio.duration) && audio.duration > 0
+              ? Math.min(this.pendingSeekSec, Math.max(0, audio.duration - 0.5))
+              : this.pendingSeekSec;
+          this.pendingSeekSec = null;
+          if (target > 0) {
+            audio.currentTime = target;
+          }
+        }
       });
       audio.addEventListener("ended", () => {
+        this.session?.finish();
+        this.session = undefined;
         const state = usePlayerStore.getState();
         if (this.trackId !== selectCurrentTrack(state)?.id) return;
-        if (state.repeatMode === "one") {
+        if (
+          state.repeatMode === "one" ||
+          (state.repeatMode === "all" && state.queue.length === 1)
+        ) {
           audio.currentTime = 0;
           void audio.play();
         } else {
@@ -38,6 +134,8 @@ class AudioEngine {
         }
       });
       audio.addEventListener("error", () => {
+        this.session?.finish();
+        this.session = undefined;
         usePlayerStore.getState().setPlaying(false);
         usePlayerStore.getState().setPlaybackError("浏览器无法解码当前音频格式或文件已失效");
       });
@@ -65,6 +163,8 @@ class AudioEngine {
     const audio = this.ensureAudio();
     if (!audio) return;
 
+    this.stopSession();
+    this.track = track;
     this.revokePreviousUrl();
     if (options?.isObjectUrl) {
       this.activeObjectUrl = src;
@@ -73,22 +173,38 @@ class AudioEngine {
       this.activeCoverObjectUrl = options.coverUrl;
     }
 
-    const { volume, muted } = usePlayerStore.getState();
+    const { volume, muted, currentTime } = usePlayerStore.getState();
     this.trackId = track.id;
+    this.pendingSeekSec = currentTime > 0 ? currentTime : null;
     audio.src = src;
     audio.volume = muted ? 0 : volume;
-    audio.currentTime = usePlayerStore.getState().currentTime;
-    void audio.play().catch(() => {
+    void audio.play().catch((error: unknown) => {
+      if (error instanceof DOMException && error.name === "AbortError") return;
       usePlayerStore.getState().setPlaying(false);
     });
     this.updateMediaSession(track, options?.coverUrl ?? track.coverUrl);
+  }
+
+  replay(track: Track): void {
+    const store = usePlayerStore.getState();
+    if (this.trackId !== track.id || !this.audio) {
+      store.playTrack(track);
+      return;
+    }
+    this.audio.pause();
+    this.session?.finish();
+    this.session = undefined;
+    store.playTrack(track);
+    this.audio.currentTime = 0;
+    this.play();
   }
 
   play(): void {
     const audio = this.ensureAudio();
     if (!audio || !audio.src || this.trackId !== selectCurrentTrack(usePlayerStore.getState())?.id)
       return;
-    void audio.play().catch(() => {
+    void audio.play().catch((error: unknown) => {
+      if (error instanceof DOMException && error.name === "AbortError") return;
       usePlayerStore.getState().setPlaying(false);
     });
   }
@@ -99,12 +215,14 @@ class AudioEngine {
 
   seek(seconds: number): void {
     const audio = this.ensureAudio();
+    const clamped = Math.max(0, seconds);
     if (!audio) return;
-    if (!audio.src) {
-      usePlayerStore.getState().setCurrentTime(Math.max(0, seconds));
+    if (!audio.src || this.pendingSeekSec !== null) {
+      this.pendingSeekSec = clamped;
+      usePlayerStore.getState().setCurrentTime(clamped);
       return;
     }
-    audio.currentTime = Math.max(0, seconds);
+    audio.currentTime = clamped;
     usePlayerStore.getState().setCurrentTime(audio.currentTime);
   }
 
@@ -141,4 +259,4 @@ class AudioEngine {
   }
 }
 
-export const audioEngine = new AudioEngine();
+export const audioEngine = AudioEngine.instance();

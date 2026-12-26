@@ -1,4 +1,5 @@
 import {
+  Download,
   MicVocal,
   ListMusic,
   Pause,
@@ -16,8 +17,10 @@ import { Slider } from "@/components/ui/slider";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { ArtistLinks } from "@/features/catalog/components/CatalogLinks";
 import { TrackCover } from "@/features/local-music/components/TrackCover";
+import { openDownloadDialog } from "@/features/netease/hooks/use-download-dialog";
 import { usePlayerPlaybackSync } from "@/features/player/hooks/use-player-playback";
 import { useFullscreenPlayer } from "@/features/player/hooks/use-fullscreen-player";
+import { QualitySwitcher } from "@/features/player/components/QualitySwitcher";
 import { audioEngine } from "@/features/player/lib/audio-engine";
 import { selectCurrentTrack, usePlayerStore } from "@/features/player/stores/player-store";
 import { cn, formatDuration } from "@/lib/utils";
@@ -80,7 +83,7 @@ export function PlayerBar() {
 
   return (
     <TooltipProvider>
-      <footer className="grid h-[84px] shrink-0 grid-cols-[minmax(200px,1.1fr)_minmax(280px,2fr)_minmax(180px,1fr)] items-center gap-4 bg-bg-base px-4">
+      <footer className="grid h-[84px] shrink-0 grid-cols-[minmax(200px,1.1fr)_minmax(280px,2fr)_minmax(180px,1fr)] items-center gap-4 bg-bg-bar px-4">
         {/* Left: Current Track + Cover */}
         <div className="flex min-w-0 items-center gap-3">
           <Tooltip>
@@ -225,8 +228,23 @@ export function PlayerBar() {
           </div>
         </div>
 
-        {/* Right: Lyrics, queue and volume */}
+        {/* Right: Quality, download, lyrics, queue and volume */}
         <div className="flex items-center justify-end gap-1">
+          <QualitySwitcher />
+          {currentTrack?.source === "netease" ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="icon"
+                  aria-label="下载歌曲"
+                  onClick={() => openDownloadDialog(currentTrack)}
+                >
+                  <Download className="h-4 w-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>下载歌曲</TooltipContent>
+            </Tooltip>
+          ) : null}
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
@@ -269,7 +287,7 @@ export function PlayerBar() {
               )}
             </Button>
             <div className="invisible absolute right-0 bottom-full z-50 pb-2 opacity-0 transition-opacity group-hover/volume:visible group-hover/volume:opacity-100 group-has-[:focus-visible]/volume:visible group-has-[:focus-visible]/volume:opacity-100 group-has-[:active]/volume:visible group-has-[:active]/volume:opacity-100">
-              <div className="flex items-center gap-3 rounded-[var(--radius-overlay)] bg-bg-card-elevated px-4 py-3 shadow-[var(--shadow-medium)] ring-1 ring-border-dark/50">
+              <div className="flex items-center gap-3 rounded-[var(--radius-overlay)] bg-bg-overlay px-4 py-3 shadow-[var(--shadow-medium)]">
                 <Slider
                   aria-label="音量"
                   min={0}

@@ -1,9 +1,18 @@
 import { useEffect, useRef } from "react";
+import { toast } from "sonner";
 import { resolveLocalAudioSource } from "@/features/local-music/utils/file-picker";
+import { getNeteaseSession, musicCookie } from "@/features/netease/hooks/use-home-recommendations";
+import {
+  buildOnlineAudioQuality,
+  resolveOnlineAudioLevel,
+} from "@/features/netease/utils/online-track";
 import { audioEngine } from "@/features/player/lib/audio-engine";
 import { selectCurrentTrack, usePlayerStore } from "@/features/player/stores/player-store";
+import { readScraperSettings } from "@/features/scraper/hooks/use-scraper-settings";
+import { readAudioSourceSettings } from "@/features/settings/hooks/use-audio-source";
 import { getEaseifyDb } from "@/lib/db/db";
-import { neteaseClient } from "@/lib/netease";
+import { useQueryClient } from "@tanstack/react-query";
+import { playbackOptions } from "@/features/netease/queries/netease-queries";
 import { syncPlaybackSession } from "./playback-session";
 
 /**
@@ -11,22 +20,30 @@ import { syncPlaybackSession } from "./playback-session";
  * Resolves local audio Blobs/FileHandles from Dexie or remote URLs from NetEase.
  */
 export function usePlayerPlaybackSync(): void {
+  const client = useQueryClient();
   useEffect(syncPlaybackSession, []);
   const playing = usePlayerStore((s) => s.isPlaying);
   const currentTrack = usePlayerStore(selectCurrentTrack);
+  const streamRevision = usePlayerStore((s) => s.streamRevision);
   const loadedTrackIdRef = useRef<string | null>(null);
+  const loadedRevisionRef = useRef<number>(streamRevision);
 
   useEffect(() => {
     if (!currentTrack) {
       loadedTrackIdRef.current = null;
-      audioEngine.pause();
+      audioEngine.stopSession();
+      usePlayerStore.getState().setActiveQuality(null);
       return;
     }
 
-    if (!playing || loadedTrackIdRef.current === currentTrack.id) {
+    if (
+      !playing ||
+      (loadedTrackIdRef.current === currentTrack.id && loadedRevisionRef.current === streamRevision)
+    ) {
       return;
     }
 
+    audioEngine.stopSession();
     let cancelled = false;
     loadedTrackIdRef.current = null;
 
@@ -65,28 +82,44 @@ export function usePlayerPlaybackSync(): void {
 
         const coverUrl = coverRecord?.blob ? URL.createObjectURL(coverRecord.blob) : undefined;
         loadedTrackIdRef.current = currentTrack.id;
+        loadedRevisionRef.current = streamRevision;
+        store.setActiveQuality(currentTrack.audioQuality ?? null);
         audioEngine.loadAndPlay(resolved.url, currentTrack, {
           isObjectUrl: resolved.isObjectUrl,
           coverUrl,
           isCoverObjectUrl: Boolean(coverUrl),
         });
 
-        await db.playHistory.add({
-          trackId: currentTrack.id,
-          playedAt: Date.now(),
-        });
         return;
       }
 
-      const { url } = await neteaseClient.getTrackUrl(currentTrack.sourceId);
+      const { quality } = readAudioSourceSettings();
+      const cookie = musicCookie(readScraperSettings().neteaseCookie);
+      const resolved = await client.fetchQuery(
+        playbackOptions(currentTrack.sourceId, quality, {
+          cookie,
+          sessionId: getNeteaseSession(cookie).id,
+        }),
+      );
       if (cancelled) return;
-      if (!url) {
+      if (!resolved.url) {
         store.setPlaying(false);
-        store.setPlaybackError("当前网易云音源暂不可用");
+        store.setActiveQuality(null);
+        store.setPlaybackError(
+          cookie ? "当前网易云音源暂不可用" : "该曲目需配置网易云 Cookie 或暂无播放版权",
+        );
         return;
       }
+      if (resolved.isTrial) {
+        toast.info("当前播放的是网易云试听片段", { id: "netease-trial-notice" });
+      }
       loadedTrackIdRef.current = currentTrack.id;
-      audioEngine.loadAndPlay(url, currentTrack);
+      loadedRevisionRef.current = streamRevision;
+      store.setActiveQuality(
+        buildOnlineAudioQuality(resolved) ?? null,
+        resolveOnlineAudioLevel(resolved),
+      );
+      audioEngine.loadAndPlay(resolved.url, currentTrack);
     };
 
     void loadTrack().catch(() => {
@@ -100,5 +133,5 @@ export function usePlayerPlaybackSync(): void {
     return () => {
       cancelled = true;
     };
-  }, [currentTrack, playing]);
+  }, [currentTrack, playing, streamRevision, client]);
 }

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { Layer } from "../utils/lyric-layers";
-import type { Track } from "@/lib/db/db";
+import type { AudioQuality, Track } from "@/lib/db/db";
+import type { NeteaseAudioLevel } from "@/lib/netease";
 
 export type RepeatMode = "off" | "all" | "one";
 export const controlsModes = ["always", "hidden", "auto"] as const;
@@ -24,9 +25,17 @@ interface PlayerState {
   lyricLayers: Layer[];
   toggleQueue: () => void;
   playbackError: string | null;
+  activeQuality: AudioQuality | null;
+  activeOnlineLevel: NeteaseAudioLevel | null;
+  streamRevision: number;
 
   setQueue: (tracks: Track[], startIndex?: number, playlistId?: string) => void;
   playTrack: (track: Track) => void;
+  replaceCurrentTrack: (
+    track: Track,
+    options?: { preserveTime?: boolean; forceReload?: boolean },
+  ) => void;
+  setActiveQuality: (quality: AudioQuality | null, onlineLevel?: NeteaseAudioLevel | null) => void;
   setPlaying: (playing: boolean) => void;
   togglePlay: () => void;
   nextTrack: () => void;
@@ -59,17 +68,25 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   panel: null,
   lyricLayers: ["原"],
   playbackError: null,
+  activeQuality: null,
+  activeOnlineLevel: null,
+  streamRevision: 0,
 
-  setQueue: (tracks, startIndex = 0, playlistId) =>
+  setQueue: (tracks, startIndex = 0, playlistId) => {
+    const safeIndex = tracks.length > 0 ? Math.max(0, Math.min(startIndex, tracks.length - 1)) : -1;
+    const nextTrack = safeIndex >= 0 ? tracks[safeIndex] : undefined;
     set({
       playlistId,
       queue: tracks,
-      currentIndex: tracks.length > 0 ? Math.max(0, Math.min(startIndex, tracks.length - 1)) : -1,
+      currentIndex: safeIndex,
       currentTime: 0,
-      duration: tracks[startIndex]?.durationSec ?? 0,
+      duration: nextTrack?.durationSec ?? 0,
       isPlaying: tracks.length > 0,
       playbackError: null,
-    }),
+      activeQuality: nextTrack?.source === "local" ? (nextTrack.audioQuality ?? null) : null,
+      activeOnlineLevel: null,
+    });
+  },
 
   playTrack: (track) =>
     set({
@@ -80,7 +97,29 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       duration: track.durationSec,
       isPlaying: true,
       playbackError: null,
+      activeQuality: track.source === "local" ? (track.audioQuality ?? null) : null,
+      activeOnlineLevel: null,
     }),
+
+  replaceCurrentTrack: (track, options) => {
+    const { queue, currentIndex, currentTime, duration, streamRevision } = get();
+    if (currentIndex < 0 || currentIndex >= queue.length) return;
+    const nextQueue = [...queue];
+    nextQueue[currentIndex] = track;
+    set({
+      queue: nextQueue,
+      currentTime: options?.preserveTime ? currentTime : 0,
+      duration: track.durationSec > 0 ? track.durationSec : duration,
+      isPlaying: true,
+      playbackError: null,
+      activeQuality: track.source === "local" ? (track.audioQuality ?? null) : null,
+      activeOnlineLevel: null,
+      streamRevision: options?.forceReload ? streamRevision + 1 : streamRevision,
+    });
+  },
+
+  setActiveQuality: (activeQuality, activeOnlineLevel = null) =>
+    set({ activeQuality, activeOnlineLevel }),
 
   setPlaying: (isPlaying) => set({ isPlaying }),
 
@@ -98,14 +137,35 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       while (nextIdx === currentIndex) {
         nextIdx = Math.floor(Math.random() * queue.length);
       }
-      set({ currentIndex: nextIdx, currentTime: 0, isPlaying: true });
+      const nextTrack = queue[nextIdx];
+      set({
+        currentIndex: nextIdx,
+        currentTime: 0,
+        isPlaying: true,
+        activeQuality: nextTrack?.source === "local" ? (nextTrack.audioQuality ?? null) : null,
+        activeOnlineLevel: null,
+      });
       return;
     }
     const nextIdx = currentIndex + 1;
     if (nextIdx < queue.length) {
-      set({ currentIndex: nextIdx, currentTime: 0, isPlaying: true });
+      const nextTrack = queue[nextIdx];
+      set({
+        currentIndex: nextIdx,
+        currentTime: 0,
+        isPlaying: true,
+        activeQuality: nextTrack?.source === "local" ? (nextTrack.audioQuality ?? null) : null,
+        activeOnlineLevel: null,
+      });
     } else if (repeatMode === "all") {
-      set({ currentIndex: 0, currentTime: 0, isPlaying: true });
+      const firstTrack = queue[0];
+      set({
+        currentIndex: 0,
+        currentTime: 0,
+        isPlaying: true,
+        activeQuality: firstTrack?.source === "local" ? (firstTrack.audioQuality ?? null) : null,
+        activeOnlineLevel: null,
+      });
     } else {
       set({ isPlaying: false });
     }
@@ -119,7 +179,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       return;
     }
     const prevIdx = currentIndex > 0 ? currentIndex - 1 : queue.length - 1;
-    set({ currentIndex: prevIdx, currentTime: 0, isPlaying: true });
+    const prevTrack = queue[prevIdx];
+    set({
+      currentIndex: prevIdx,
+      currentTime: 0,
+      isPlaying: true,
+      activeQuality: prevTrack?.source === "local" ? (prevTrack.audioQuality ?? null) : null,
+      activeOnlineLevel: null,
+    });
   },
 
   setCurrentTime: (currentTime) => set({ currentTime }),

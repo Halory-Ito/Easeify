@@ -11,19 +11,20 @@ const modes = {
   auto: { icon: Timer, label: "自动隐藏" },
 };
 
-export function FullscreenPlayer() {
+export function FullscreenPlayer({ controlsHidden }: { controlsHidden: boolean }) {
   const track = usePlayerStore(selectCurrentTrack);
   const cover = useTrackCoverUrl(track?.id, track?.coverUrl);
   const toggle = useFullscreenPlayer((s) => s.toggle);
   const mode = usePlayerStore((s) => s.controlsMode);
   const cycleMode = usePlayerStore((s) => s.cycleControlsMode);
+  const hideActions = mode === "auto" && controlsHidden;
   const ModeIcon = modes[mode].icon;
   const label = `播放栏：${modes[mode].label}，点击切换为${modes[nextControlsMode[mode]].label}`;
   if (!track) return null;
   return (
     <section
       aria-label="全屏播放"
-      className="relative isolate flex min-w-0 flex-1 flex-col items-center justify-center gap-5 overflow-hidden rounded-[var(--radius-surface)] bg-bg-surface p-6"
+      className="relative isolate flex min-w-0 flex-1 flex-col items-center justify-center gap-5 overflow-hidden rounded-[var(--radius-surface)] bg-bg-panel p-6"
     >
       {cover && (
         <img
@@ -32,7 +33,10 @@ export function FullscreenPlayer() {
           className="absolute inset-0 -z-10 size-full scale-110 object-cover opacity-30 blur-3xl"
         />
       )}
-      <div className="absolute top-4 left-4 z-10 flex items-center gap-1">
+      <div
+        inert={hideActions}
+        className="absolute top-4 left-4 z-10 flex items-center gap-1 transition-opacity duration-200 inert:opacity-0 motion-reduce:transition-none"
+      >
         <Button
           variant="icon"
           aria-label="退出全屏播放"

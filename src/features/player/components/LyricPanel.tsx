@@ -1,8 +1,10 @@
+import { LoadingIndicator } from "@/components/ui/LoadingIndicator";
 import { Loader2, Sparkles, X } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
 import { Button } from "@/components/ui/Button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useTrackLyrics } from "@/features/local-music/hooks/use-local-music";
+import { useOnlineLyricsSync } from "@/features/netease/hooks/use-online-lyrics";
 import { findActiveLyricIndex } from "@/features/local-music/utils/lrc-parser";
 import { audioEngine } from "@/features/player/lib/audio-engine";
 import { selectCurrentTrack, usePlayerStore } from "@/features/player/stores/player-store";
@@ -18,7 +20,9 @@ export function LyricPanel() {
   const currentTrack = usePlayerStore(selectCurrentTrack);
   const currentTime = usePlayerStore((s) => s.currentTime);
 
-  const { lyrics, isLoading, toggle } = useTrackLyrics(currentTrack?.id);
+  const { lyrics, isLoading: localLoading, toggle } = useTrackLyrics(currentTrack?.id);
+  const onlineLyrics = useOnlineLyricsSync(currentTrack, showLyrics);
+  const isLoading = localLoading || (lyrics.lines.length === 0 && onlineLyrics.isFetching);
   const scrapeTrack = useScrapeTrackMutation();
   const activeIndex = useMemo(
     () => findActiveLyricIndex(lyrics.lines, currentTime),
@@ -37,8 +41,8 @@ export function LyricPanel() {
   }
 
   return (
-    <aside className="flex w-[320px] shrink-0 flex-col overflow-hidden rounded-[var(--radius-surface)] bg-bg-surface shadow-[var(--shadow-heavy)] lg:w-[360px]">
-      <div className="flex items-center gap-1.5 border-b border-border-dark/50 px-3 py-2.5">
+    <aside className="flex w-full shrink-0 flex-col overflow-hidden rounded-[var(--radius-surface)] bg-bg-panel shadow-[var(--shadow-heavy)]">
+      <div className="flex items-center gap-1.5 px-3 py-2.5">
         <TooltipProvider>
           <Tooltip>
             <TooltipTrigger asChild>
@@ -54,7 +58,7 @@ export function LyricPanel() {
             <TooltipContent>关闭歌词面板</TooltipContent>
           </Tooltip>
 
-          {currentTrack ? (
+          {currentTrack && currentTrack.source === "local" ? (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -86,12 +90,17 @@ export function LyricPanel() {
           {/* Lyrics Scroll Container */}
           <div className="flex-1 overflow-y-auto px-4 py-5">
             {isLoading ? (
-              <p className="text-center text-[0.8125rem] text-text-muted">正在加载歌词...</p>
+              <LoadingIndicator
+                label="正在加载歌词"
+                className="w-full py-12 text-[0.8125rem] text-text-muted"
+              />
             ) : lyrics.lines.length === 0 ? (
-              <div className="py-12 text-center">
+              <div className="empty-state min-h-full">
                 <p className="text-[0.875rem] font-bold text-text-secondary">暂无歌词</p>
                 <p className="mt-1 text-[0.75rem] text-text-muted">
-                  该音频未包含内嵌歌词，也没有匹配到同名 .lrc 文件。
+                  {currentTrack.source === "netease"
+                    ? "网易云音乐暂未提供该曲目的歌词。"
+                    : "该音频未包含内嵌歌词，也没有匹配到同名 .lrc 文件。"}
                 </p>
               </div>
             ) : (
@@ -136,7 +145,7 @@ export function LyricPanel() {
             <div
               role="group"
               aria-label="歌词显示"
-              className="absolute bottom-4 left-1/2 flex -translate-x-1/2 gap-1 rounded-[var(--radius-control)] border border-border-dark/50 bg-bg-card-elevated p-1 shadow-[var(--shadow-medium)]"
+              className="absolute bottom-4 left-1/2 flex -translate-x-1/2 gap-1 rounded-[var(--radius-control)] bg-bg-overlay p-1 shadow-[var(--shadow-medium)]"
             >
               {layers.map((key) => {
                 const active = lyrics.active.includes(key);

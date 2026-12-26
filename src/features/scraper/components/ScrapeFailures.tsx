@@ -1,3 +1,4 @@
+import { LoadingIndicator } from "@/components/ui/LoadingIndicator";
 import { Button } from "@/components/ui/Button";
 import { useScrapeFailures } from "../hooks/use-scrape-actions";
 import { TrackMatchDialog } from "./TrackMatchDialog";
@@ -33,7 +34,11 @@ export function ScrapeFailures() {
                   </Button>
                 )}
                 <Button disabled={retry.isPending} onClick={() => retry.mutate(item)}>
-                  {retry.isPending && retry.variables.key === item.key ? "重试中" : "重试"}
+                  {retry.isPending && retry.variables.key === item.key ? (
+                    <LoadingIndicator label="重试中" />
+                  ) : (
+                    "重试"
+                  )}
                 </Button>
                 <Button disabled={retry.isPending} onClick={() => void dismiss(item.key)}>
                   忽略

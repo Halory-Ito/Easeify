@@ -16,17 +16,75 @@ const settings = z.object({
   panel: z.enum(["lyrics", "queue"]).nullable().catch(null),
   lyricLayers: z.array(z.enum(layers)).min(1).max(layers.length).catch(["原"]),
 });
-const snapshot = z.object({ ids: z.array(z.string()), playlistId: z.string().optional() });
+
+const persistedTrack = z.object({
+  id: z.string().min(1),
+  source: z.enum(["netease", "local"]),
+  sourceId: z.string().min(1),
+  title: z.string(),
+  artists: z.array(z.string()),
+  album: z.string(),
+  coverUrl: z.string().optional(),
+  durationSec: z.number().nonnegative(),
+  liked: z.boolean().catch(false),
+  addedAt: z.number().catch(0),
+});
+
+const snapshot = z.object({
+  ids: z.array(z.string()),
+  playlistId: z.string().optional(),
+  onlineTracks: z.record(z.string(), persistedTrack).optional(),
+});
 const position = z.object({ id: z.string(), seconds: z.number().nonnegative() });
+
+export function extractOnlineTrackSnapshots(queue: Track[]): Record<string, Track> | undefined {
+  const map: Record<string, Track> = {};
+  let count = 0;
+  for (const item of queue) {
+    if (item.source !== "netease") continue;
+    map[item.id] = {
+      id: item.id,
+      source: "netease",
+      sourceId: item.sourceId,
+      title: item.title,
+      artists: item.artists,
+      album: item.album,
+      coverUrl: item.coverUrl,
+      durationSec: item.durationSec,
+      liked: item.liked,
+      addedAt: item.addedAt,
+    };
+    count += 1;
+  }
+  return count > 0 ? map : undefined;
+}
+
+export function resolveRestoredTracks(
+  ids: string[],
+  dbTracks: (Track | undefined)[],
+  onlineTracks?: Record<string, Track>,
+): (Track | undefined)[] {
+  return ids.map((id, index) => dbTracks[index] ?? onlineTracks?.[id]);
+}
 
 export function restorePosition(records: (Track | undefined)[], saved?: z.infer<typeof position>) {
   const queue = records.filter((track): track is Track => Boolean(track));
   if (!queue.length) return null;
   const index = queue.findIndex((track) => track.id === saved?.id);
   const currentIndex = Math.max(index, 0);
-  const duration = queue[currentIndex].durationSec;
-  const currentTime = index >= 0 && saved && saved.seconds < duration ? saved.seconds : 0;
-  return { queue, currentIndex, currentTime, duration, isPlaying: false };
+  const current = queue[currentIndex];
+  const duration = current.durationSec;
+  const currentTime =
+    index >= 0 && saved && (duration <= 0 || saved.seconds < duration) ? saved.seconds : 0;
+  return {
+    queue,
+    currentIndex,
+    currentTime,
+    duration,
+    isPlaying: false,
+    activeQuality: current.source === "local" ? (current.audioQuality ?? null) : null,
+    activeOnlineLevel: null,
+  };
 }
 
 export function syncPlaybackSettings() {
@@ -59,6 +117,12 @@ export function syncPlaybackSettings() {
   });
 }
 
+function isVirtualPlaylistId(playlistId?: string): boolean {
+  return Boolean(
+    playlistId && (playlistId.startsWith("netease-") || playlistId.startsWith("search:")),
+  );
+}
+
 export function syncPlaybackSession() {
   const stopSettingsSync = syncPlaybackSettings();
   let disposed = false;
@@ -66,18 +130,26 @@ export function syncPlaybackSession() {
   const initial = usePlayerStore.getState().queue;
   async function restore() {
     if (initial.length) return;
-    const db = getEaseifyDb();
     const saved = snapshot.safeParse(JSON.parse(localStorage.getItem(queueKey) ?? "null"));
-    if (!db || !saved.success) return;
-    const { ids, playlistId } = saved.data;
+    if (!saved.success) return;
+    const { ids, playlistId, onlineTracks } = saved.data;
     const progress = position.safeParse(JSON.parse(localStorage.getItem(positionKey) ?? "null"));
-    const [tracks, playlist] = await Promise.all([
-      db.tracks.bulkGet(ids),
-      playlistId ? db.playlists.get(playlistId) : undefined,
-    ]);
+    const db = getEaseifyDb();
+    const [dbTracks, playlist] = db
+      ? await Promise.all([
+          db.tracks.bulkGet(ids),
+          playlistId && !isVirtualPlaylistId(playlistId) ? db.playlists.get(playlistId) : undefined,
+        ])
+      : [ids.map(() => undefined), undefined];
     if (disposed || usePlayerStore.getState().queue !== initial) return;
-    const restored = restorePosition(tracks, progress.data);
-    if (restored) usePlayerStore.setState({ ...restored, playlistId: playlist?.id });
+    const resolvedTracks = resolveRestoredTracks(ids, dbTracks, onlineTracks);
+    const restored = restorePosition(resolvedTracks, progress.data);
+    if (restored) {
+      usePlayerStore.setState({
+        ...restored,
+        playlistId: playlist?.id ?? (isVirtualPlaylistId(playlistId) ? playlistId : undefined),
+      });
+    }
   }
   void restore().catch(() => console.warn("未能恢复上次播放记录"));
 
@@ -87,11 +159,17 @@ export function syncPlaybackSession() {
     if (!track) return;
     lastWrite = Date.now();
     try {
-      if (queueChanged)
+      if (queueChanged) {
+        const onlineTracks = extractOnlineTrackSnapshots(state.queue);
         localStorage.setItem(
           queueKey,
-          JSON.stringify({ ids: state.queue.map((item) => item.id), playlistId: state.playlistId }),
+          JSON.stringify({
+            ids: state.queue.map((item) => item.id),
+            playlistId: state.playlistId,
+            ...(onlineTracks ? { onlineTracks } : {}),
+          }),
         );
+      }
       localStorage.setItem(
         positionKey,
         JSON.stringify({ id: track.id, seconds: state.currentTime }),
@@ -110,14 +188,16 @@ export function syncPlaybackSession() {
     )
       save();
   });
-  const flush = () => save();
+  const flush = () => save(true);
   window.addEventListener("pagehide", flush);
+  window.addEventListener("beforeunload", flush);
   document.addEventListener("visibilitychange", flush);
   return () => {
     disposed = true;
     stopSettingsSync();
     unsubscribe();
     window.removeEventListener("pagehide", flush);
+    window.removeEventListener("beforeunload", flush);
     document.removeEventListener("visibilitychange", flush);
     flush();
   };

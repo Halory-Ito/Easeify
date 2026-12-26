@@ -1,4 +1,4 @@
-import { Check, KeyRound, X } from "lucide-react";
+import { Check, CircleQuestionMark, KeyRound, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
@@ -21,6 +21,7 @@ export interface ScraperSettingsSectionProps {
   settings: ScraperSettings;
   onChangeProvider: (provider: ScraperProviderId) => void;
   onSaveNeteaseCookie: (cookie: string) => void;
+  onToggleReporting: (enabled: boolean) => void;
   onToggleAutoScrape: (enabled: boolean) => void;
 }
 
@@ -28,6 +29,7 @@ export function ScraperSettingsSection({
   settings,
   onChangeProvider,
   onSaveNeteaseCookie,
+  onToggleReporting,
   onToggleAutoScrape,
 }: ScraperSettingsSectionProps) {
   const [cookieOpen, setCookieOpen] = useState(false);
@@ -149,6 +151,29 @@ export function ScraperSettingsSection({
           checked={settings.autoScrape}
           onCheckedChange={onToggleAutoScrape}
           aria-label="扫描新增曲目时自动刮削"
+        />
+      </div>
+      <div className="flex items-center justify-between gap-4 pt-1">
+        <div className="flex items-center gap-1">
+          <Label htmlFor="listening-report">同步听歌记录到网易云</Label>
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="icon" aria-label="听歌记录同步说明" className="size-6">
+                  <CircleQuestionMark aria-hidden="true" className="size-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent className="max-w-[min(20rem,85vw)] rounded-[var(--radius-overlay)] px-3 py-2 leading-relaxed">
+                将听歌记录上传到网易云，在记录听歌排名、年度报告等场景有用
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        </div>
+        <Switch
+          id="listening-report"
+          disabled={!settings.neteaseCookie}
+          checked={settings.reportListening}
+          onCheckedChange={onToggleReporting}
         />
       </div>
     </section>

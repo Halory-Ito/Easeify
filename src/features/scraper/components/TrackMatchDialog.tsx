@@ -1,3 +1,4 @@
+import { LoadingIndicator } from "@/components/ui/LoadingIndicator";
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -61,7 +62,7 @@ export function TrackMatchDialog({ track, onClose }: { track: Track; onClose: ()
             disabled={!keyword.trim() || search.isPending || select.isPending}
             onClick={() => search.mutate()}
           >
-            {search.isPending ? "搜索中" : "搜索"}
+            {search.isPending ? <LoadingIndicator label="搜索中" /> : "搜索"}
           </Button>
         </div>
         {search.isError && (
@@ -70,7 +71,7 @@ export function TrackMatchDialog({ track, onClose }: { track: Track; onClose: ()
           </p>
         )}
         {search.data?.length === 0 && (
-          <p className="text-sm text-text-muted">未找到候选，请调整关键词</p>
+          <p className="empty-state text-sm text-text-muted">未找到候选，请调整关键词</p>
         )}
         {search.data?.map((song) => (
           <Button
