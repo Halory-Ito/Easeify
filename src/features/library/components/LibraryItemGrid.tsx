@@ -1,3 +1,4 @@
+import { MediaCard } from "@/components/MediaCard";
 import { openRename } from "@/features/library/hooks/use-rename-item";
 import { useState, type MouseEvent } from "react";
 import { ContextMenu } from "@/components/ui/ContextMenu";
@@ -53,7 +54,7 @@ export function LibraryItemGrid({
         }
         onClose={() => setMenu(null)}
       />
-      <section className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+      <section className="media-grid">
         {/* Folder Cards */}
         {folders.map((folder) => {
           const subFolderCount = allFolders.filter((item) => item.parentId === folder.id).length;
@@ -70,9 +71,9 @@ export function LibraryItemGrid({
             <div
               key={folder.id}
               onContextMenu={(event) => showMenu(event, () => openRename("folder", folder))}
-              className="group relative flex flex-col rounded-[var(--radius-surface)] bg-bg-interactive p-3.5 transition-colors hover:bg-bg-card-elevated hover:shadow-[var(--shadow-medium)]"
+              className="group relative min-w-0"
             >
-              <div className="absolute top-3 right-3 z-10 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+              <div className="media-actions absolute z-10 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <button
@@ -102,20 +103,20 @@ export function LibraryItemGrid({
                 </Tooltip>
               </div>
 
-              <Link to="/folder/$id" params={{ id: folder.id }} className="flex flex-1 flex-col">
-                <div className="relative mb-3 aspect-square w-full overflow-hidden rounded-[var(--radius-media)] bg-bg-card-mid shadow-[var(--shadow-medium)]">
-                  <FolderCover
-                    folder={folder}
-                    className="h-full w-full"
-                    iconClassName="h-10 w-10"
-                  />
-                  <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-[4px] bg-bg-base/80 px-1.5 py-0.5 text-[0.625rem] font-bold uppercase tracking-wider text-text-secondary">
-                    <Folder className="h-3 w-3" />
-                    文件夹
-                  </span>
-                </div>
-                <h2 className="truncate text-[0.875rem] font-bold text-text-base">{folder.name}</h2>
-                <p className="mt-0.5 truncate text-[0.75rem] text-text-muted">{subtitle}</p>
+              <Link to="/folder/$id" params={{ id: folder.id }} className="block h-full">
+                <MediaCard title={folder.name} subtitle={subtitle}>
+                  <div className="relative aspect-square w-full overflow-hidden rounded-[var(--radius-media)] bg-bg-card-mid shadow-[var(--shadow-medium)]">
+                    <FolderCover
+                      folder={folder}
+                      className="h-full w-full"
+                      iconClassName="h-10 w-10"
+                    />
+                    <span className="folder-tag absolute bottom-2 left-2 items-center gap-1 rounded-[var(--radius-control)] bg-bg-base/80 px-1.5 py-0.5 text-[0.625rem] font-bold uppercase tracking-wider text-text-secondary">
+                      <Folder className="h-3 w-3" />
+                      文件夹
+                    </span>
+                  </div>
+                </MediaCard>
               </Link>
             </div>
           );
@@ -126,9 +127,9 @@ export function LibraryItemGrid({
           <div
             key={playlist.id}
             onContextMenu={(event) => showMenu(event, () => openRename("playlist", playlist))}
-            className="group relative flex flex-col rounded-[var(--radius-surface)] bg-bg-interactive p-3.5 transition-colors hover:bg-bg-card-elevated hover:shadow-[var(--shadow-medium)]"
+            className="group relative min-w-0"
           >
-            <div className="absolute top-3 right-3 z-10 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+            <div className="media-actions absolute z-10 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
               <Tooltip>
                 <TooltipTrigger asChild>
                   <button
@@ -158,22 +159,19 @@ export function LibraryItemGrid({
               </Tooltip>
             </div>
 
-            <Link to="/playlist/$id" params={{ id: playlist.id }} className="flex flex-1 flex-col">
-              <div className="mb-3 aspect-square w-full overflow-hidden rounded-[var(--radius-media)] bg-bg-card-mid shadow-[var(--shadow-medium)]">
-                <PlaylistCover
-                  playlistId={playlist.id}
-                  hasCustomCover={playlist.hasCover}
-                  remoteCoverUrl={playlist.coverUrl}
-                  alt={playlist.name}
-                  className="h-full w-full rounded-none"
-                  iconClassName="h-10 w-10 transition-colors group-hover:text-text-base"
-                />
-              </div>
-              <h2 className="truncate text-[0.875rem] font-bold text-text-base">{playlist.name}</h2>
-              <p className="mt-0.5 truncate text-[0.75rem] text-text-muted">
-                {playlist.description ||
-                  (playlist.source === "netease" ? "网易云歌单" : "本地歌单")}
-              </p>
+            <Link to="/playlist/$id" params={{ id: playlist.id }} className="block h-full">
+              <MediaCard title={playlist.name} subtitle={playlist.description}>
+                <div className="aspect-square w-full overflow-hidden rounded-[var(--radius-media)] bg-bg-card-mid shadow-[var(--shadow-medium)]">
+                  <PlaylistCover
+                    playlistId={playlist.id}
+                    hasCustomCover={playlist.hasCover}
+                    remoteCoverUrl={playlist.coverUrl}
+                    alt={playlist.name}
+                    className="h-full w-full rounded-none"
+                    iconClassName="h-10 w-10 transition-colors group-hover:text-text-base"
+                  />
+                </div>
+              </MediaCard>
             </Link>
           </div>
         ))}

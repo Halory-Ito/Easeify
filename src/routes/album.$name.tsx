@@ -103,15 +103,15 @@ function AlbumDetailPage() {
 
   if (!detail) {
     return (
-      <div className="space-y-4">
+      <div className="flex min-h-full flex-col items-start">
         <Link
-          to="/library"
+          to="/library/albums"
           className="inline-flex items-center gap-2 text-[0.875rem] font-bold text-text-muted hover:text-text-base"
         >
           <ArrowLeft className="h-4 w-4" />
           返回音乐库
         </Link>
-        <p className="text-[1rem] font-bold text-text-base">
+        <p className="empty-state w-full flex-1 text-[1rem] font-bold text-text-base">
           未在本地音乐库中找到专辑「{decodedName}」
         </p>
       </div>
@@ -127,7 +127,7 @@ function AlbumDetailPage() {
     <div className="flex h-full min-h-0 flex-col gap-6">
       <nav aria-label="返回导航" className="shrink-0">
         <Link
-          to="/library"
+          to="/library/albums"
           className="inline-flex items-center gap-1.5 text-[0.8125rem] font-bold text-text-muted transition-colors hover:text-text-base"
         >
           <ArrowLeft className="h-4 w-4" />

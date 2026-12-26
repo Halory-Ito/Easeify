@@ -8,26 +8,30 @@ import {
   buildAlbumDetail,
   buildArtistDetail,
 } from "@/features/catalog/utils/catalog-utils";
+import { mergeLocalTrackVariants } from "@/features/local-music/utils/track-variants";
 import { getEaseifyDb } from "@/lib/db/db";
 
-export function useCatalogOverview(enabled: boolean) {
+function useLocalCatalogTracks(enabled = true) {
   const tracks = useLiveQuery(async () => {
     if (!enabled) return undefined;
     const db = getEaseifyDb();
     if (!db) return [];
-    return db.tracks.toArray();
+    return db.tracks.where("source").equals("local").toArray();
   }, [enabled]);
 
+  return useMemo(() => (tracks ? mergeLocalTrackVariants(tracks) : undefined), [tracks]);
+}
+
+export function useCatalogOverview(enabled: boolean) {
+  const tracks = useLocalCatalogTracks(enabled);
+  const mergedTracks = useMemo(() => tracks ?? [], [tracks]);
   const localTracks = useMemo(
-    () =>
-      (tracks ?? [])
-        .filter((track) => track.source === "local")
-        .sort((a, b) => b.addedAt - a.addedAt),
-    [tracks],
+    () => [...mergedTracks].sort((a, b) => b.addedAt - a.addedAt),
+    [mergedTracks],
   );
 
-  const artists = useMemo(() => aggregateArtists(tracks ?? []), [tracks]);
-  const albums = useMemo(() => aggregateAlbums(tracks ?? []), [tracks]);
+  const artists = useMemo(() => aggregateArtists(mergedTracks), [mergedTracks]);
+  const albums = useMemo(() => aggregateAlbums(mergedTracks), [mergedTracks]);
 
   return {
     localTracks,
@@ -41,11 +45,7 @@ export function useArtistDetail(artistName: string): {
   detail: ArtistDetail | null;
   isLoading: boolean;
 } {
-  const tracks = useLiveQuery(async () => {
-    const db = getEaseifyDb();
-    if (!db) return [];
-    return db.tracks.toArray();
-  }, []);
+  const tracks = useLocalCatalogTracks();
 
   const detail = useMemo(
     () => (tracks ? buildArtistDetail(tracks, artistName) : null),
@@ -65,11 +65,7 @@ export function useAlbumDetail(
   detail: AlbumDetail | null;
   isLoading: boolean;
 } {
-  const tracks = useLiveQuery(async () => {
-    const db = getEaseifyDb();
-    if (!db) return [];
-    return db.tracks.toArray();
-  }, []);
+  const tracks = useLocalCatalogTracks();
 
   const detail = useMemo(
     () => (tracks ? buildAlbumDetail(tracks, albumName, artistFilter) : null),

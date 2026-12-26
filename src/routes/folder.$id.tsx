@@ -1,3 +1,4 @@
+import { LibraryDetailSkeleton } from "@/features/library/components/LibraryDetailSkeleton";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, ChevronRight, FolderPlus, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -56,20 +57,22 @@ function FolderDetailPage() {
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget>(null);
 
   if (isLoading) {
-    return <p className="text-[0.875rem] text-text-muted">正在加载文件夹...</p>;
+    return <LibraryDetailSkeleton folder />;
   }
 
   if (!folder) {
     return (
-      <div className="space-y-4">
+      <div className="flex min-h-full flex-col items-start">
         <Link
-          to="/library"
+          to="/library/playlists"
           className="inline-flex items-center gap-2 text-[0.875rem] font-bold text-text-muted hover:text-text-base"
         >
           <ArrowLeft className="h-4 w-4" />
           返回音乐库
         </Link>
-        <p className="text-[1rem] font-bold text-text-base">未找到该文件夹</p>
+        <p className="empty-state w-full flex-1 text-[1rem] font-bold text-text-base">
+          未找到该文件夹
+        </p>
       </div>
     );
   }
@@ -107,7 +110,7 @@ function FolderDetailPage() {
       if (parentId) {
         void navigate({ to: "/folder/$id", params: { id: parentId } });
       } else {
-        void navigate({ to: "/library" });
+        void navigate({ to: "/library/playlists" });
       }
       return;
     }
@@ -121,11 +124,11 @@ function FolderDetailPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="flex min-h-full flex-col gap-6">
       {/* Breadcrumb Navigation */}
       <nav aria-label="文件夹路径" className="flex flex-wrap items-center gap-1.5 text-[0.8125rem]">
-        <Link to="/library" className="font-bold text-text-muted hover:text-text-base">
-          本地歌单
+        <Link to="/library/playlists" className="font-bold text-text-muted hover:text-text-base">
+          歌单
         </Link>
         {breadcrumbs.map((crumb, idx) => {
           const isLast = idx === breadcrumbs.length - 1;
@@ -267,10 +270,10 @@ function FolderDetailPage() {
 
       {/* Children Grid */}
       {childFolders.length === 0 && childPlaylists.length === 0 ? (
-        <div className="rounded-[8px] bg-bg-interactive/60 p-10 text-center">
+        <div className="empty-state flex-1">
           <p className="text-[0.9375rem] font-bold text-text-base">该文件夹还是空的</p>
           <p className="mt-1 text-[0.8125rem] text-text-muted">
-            可以在此继续嵌套子文件夹，或创建属于该分类的本地歌单。
+            可以在此继续嵌套子文件夹，或创建属于该分类的歌单。
           </p>
         </div>
       ) : (
@@ -327,7 +330,7 @@ function FolderDetailPage() {
         title={deleteTarget?.kind === "playlist" ? "删除歌单" : "删除文件夹"}
         description={
           deleteTarget?.kind === "playlist"
-            ? `确定要删除歌单「${deleteTarget.item.name}」吗？歌单内的本地歌曲不会被删除。`
+            ? `确定要删除歌单「${deleteTarget.item.name}」吗？不会删除歌曲文件。`
             : `确定要删除文件夹「${deleteTarget?.item.name ?? ""}」吗？其嵌套子文件夹将一并移除，内部歌单会自动保留并移回上级目录。`
         }
         confirmLabel="删除"

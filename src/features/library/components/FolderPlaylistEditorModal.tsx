@@ -1,3 +1,4 @@
+import { LoadingIndicator } from "@/components/ui/LoadingIndicator";
 import { Folder, ImagePlus, ListMusic } from "lucide-react";
 import { type ChangeEvent, type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
@@ -242,7 +243,7 @@ export function FolderPlaylistEditorModal({
               取消
             </Button>
             <Button type="submit" variant="brandPill" disabled={!name.trim() || saving}>
-              {saving ? "保存中..." : "保存"}
+              {saving ? <LoadingIndicator label="保存中" /> : "保存"}
             </Button>
           </DialogFooter>
         </form>

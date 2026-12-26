@@ -1,3 +1,4 @@
+import { LoadingIndicator } from "@/components/ui/LoadingIndicator";
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogContent, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -37,7 +38,7 @@ export function RenameItemDialog() {
               取消
             </Button>
             <Button type="submit" disabled={save.isPending} variant="brandPill">
-              保存
+              {save.isPending ? <LoadingIndicator label="保存中" /> : "保存"}
             </Button>
           </DialogFooter>
         </form>
