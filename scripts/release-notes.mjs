@@ -4,7 +4,8 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 const SEMVER_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
-const DEFAULT_SUMMARY = "Windows x64 NSIS installer";
+const DEFAULT_SUMMARY =
+  "Windows x64 (NSIS) / macOS (Apple Silicon & Intel DMG) / Linux x64 (AppImage & DEB)";
 
 /**
  * Extract `[package] version = "..."` from a Cargo.toml string.
