@@ -1,3 +1,4 @@
+import { BackgroundShell } from "@/features/settings/components/BackgroundShell";
 import { openRename } from "@/features/library/hooks/use-rename-item";
 import { Link } from "@tanstack/react-router";
 import {
@@ -17,13 +18,19 @@ import { type MouseEvent, type ReactNode, useMemo, useState } from "react";
 import { TitleBar } from "@/components/layout/TitleBar";
 import { FullscreenPlayer } from "@/features/player/components/FullscreenPlayer";
 import { useFullscreenControls } from "@/features/player/hooks/use-fullscreen-player";
+import { usePlayerStore } from "@/features/player/stores/player-store";
+import { PanelResizeHandle } from "./PanelResizeHandle";
+import { usePanelWidths } from "./use-panel-widths";
 import { useIdleControls } from "@/features/player/hooks/use-idle-controls";
 import { cn } from "@/lib/utils";
 import { ContextMenu, type ContextMenuItem } from "@/components/ui/ContextMenu";
 import { PlaylistCover } from "@/features/library/components/PlaylistCover";
 import { FolderCover } from "@/features/library/components/FolderCover";
+import { useSidebarDrag } from "@/features/library/hooks/use-sidebar-drag";
+import { compareSidebarOrder } from "@/features/library/utils/sidebar-order";
 
 export interface SidebarPlaylistItem {
+  sidebarOrder?: number;
   id: string;
   name: string;
   folderId?: string;
@@ -71,6 +78,7 @@ interface SidebarContextState {
 }
 
 interface SidebarTreeProps {
+  drag: ReturnType<typeof useSidebarDrag>;
   parentId: string | undefined;
   depth: number;
   foldersByParent: Map<string | undefined, SidebarFolderItem[]>;
@@ -82,6 +90,7 @@ interface SidebarTreeProps {
 }
 
 function SidebarTree({
+  drag,
   parentId,
   depth,
   foldersByParent,
@@ -106,8 +115,14 @@ function SidebarTree({
         return (
           <div key={folder.id}>
             <div
+              data-sidebar-folder={folder.id}
               onContextMenu={(event) => onFolderContextMenu(event, folder)}
-              className="group flex items-center rounded-[var(--radius-control)] pr-2 transition-colors hover:bg-bg-interactive/60"
+              className={cn(
+                "group flex items-center rounded-[var(--radius-control)] pr-2 transition-colors",
+                drag.target?.folderId === folder.id && !drag.target.anchor
+                  ? "bg-brand/20"
+                  : "hover:bg-bg-interactive/60",
+              )}
               style={{ paddingLeft: `${indentPx + 4}px` }}
             >
               <button
@@ -149,6 +164,7 @@ function SidebarTree({
             {isExpanded ? (
               <SidebarTree
                 parentId={folder.id}
+                drag={drag}
                 depth={depth + 1}
                 foldersByParent={foldersByParent}
                 playlistsByFolder={playlistsByFolder}
@@ -165,16 +181,30 @@ function SidebarTree({
       {childPlaylists.map((playlist) => (
         <Link
           key={playlist.id}
+          draggable
+          data-sidebar-playlist={playlist.id}
+          data-sidebar-folder={parentId}
           to="/playlist/$id"
           params={{ id: playlist.id }}
           onContextMenu={(event) => onPlaylistContextMenu(event, playlist)}
           activeProps={{
-            className: "bg-bg-interactive text-text-base font-bold",
+            className: "bg-bg-selected text-text-base font-bold",
           }}
           inactiveProps={{
             className: "text-text-muted hover:bg-bg-interactive/60 hover:text-text-base",
           }}
-          className="flex items-center gap-2 rounded-[var(--radius-control)] py-1.5 pr-3 text-[0.8125rem] transition-colors"
+          className={cn(
+            "relative flex items-center gap-2 rounded-[var(--radius-control)] py-1.5 pr-3 text-[0.8125rem] transition-colors [&_img]:pointer-events-none",
+            drag.source === playlist.id
+              ? "opacity-50"
+              : drag.target?.anchor === playlist.id &&
+                  (drag.copying
+                    ? "bg-brand/20 hover:bg-brand/20"
+                    : [
+                        "after:absolute after:inset-x-2 after:h-0.5 after:bg-brand",
+                        drag.target.after ? "after:bottom-0" : "after:top-0",
+                      ]),
+          )}
           style={{ paddingLeft: `${indentPx + 24}px` }}
         >
           <PlaylistCover
@@ -208,6 +238,8 @@ export function AppShell({
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const [contextMenu, setContextMenu] = useState<SidebarContextState | null>(null);
   const fullscreen = useFullscreenControls();
+  const showRight = usePlayerStore((state) => state.panel !== null) && !!rightPanel;
+  const panels = usePanelWidths(fullscreen, showRight);
   const controlsHidden = useIdleControls(fullscreen);
 
   const { foldersByParent, playlistsByFolder } = useMemo(() => {
@@ -227,6 +259,7 @@ export function AppShell({
       pMap.set(key, list);
     }
 
+    for (const list of pMap.values()) list.sort(compareSidebarOrder);
     return { foldersByParent: fMap, playlistsByFolder: pMap };
   }, [folders, playlists]);
 
@@ -251,6 +284,7 @@ export function AppShell({
     });
   };
 
+  const drag = useSidebarDrag(ensureExpanded);
   const handleRootContextMenu = (event: MouseEvent) => {
     event.preventDefault();
     setContextMenu({ x: event.clientX, y: event.clientY, target: { kind: "root" } });
@@ -384,14 +418,17 @@ export function AppShell({
   ]);
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-bg-base text-text-base">
+    <BackgroundShell>
       <TitleBar />
-      <div className="flex min-h-0 flex-1 gap-2 p-2 pb-0">
+      <div className={cn("flex min-h-0 flex-1 p-2 pb-0", panels.dragging && "select-none")}>
         <div className={fullscreen ? "hidden" : "contents"}>
           {/* Left Navigation Sidebar */}
-          <aside className="hidden w-[248px] shrink-0 flex-col gap-2 md:flex">
+          <aside
+            style={{ width: panels.left.width }}
+            className="hidden shrink-0 flex-col gap-2 md:flex"
+          >
             {/* Brand + Primary Nav */}
-            <div className="flex flex-col gap-1 rounded-[var(--radius-surface)] bg-bg-surface p-3">
+            <div className="flex flex-col gap-1 rounded-[var(--radius-surface)] bg-bg-panel p-3">
               <Link
                 to="/"
                 className="mb-2 flex items-center gap-2.5 px-2 py-1 text-[1.125rem] font-bold tracking-tight text-text-bright"
@@ -408,7 +445,7 @@ export function AppShell({
                     key={to}
                     to={to}
                     activeProps={{
-                      className: "bg-bg-interactive font-bold text-text-base",
+                      className: "bg-bg-selected font-bold text-text-base",
                     }}
                     inactiveProps={{
                       className:
@@ -426,7 +463,8 @@ export function AppShell({
             {/* Local Folders & Playlists Tree (supports right-click context menu) */}
             <div
               onContextMenu={handleRootContextMenu}
-              className="flex min-h-0 flex-1 flex-col rounded-[var(--radius-surface)] bg-bg-surface p-3"
+              {...drag.events}
+              className="flex min-h-0 flex-1 flex-col rounded-[var(--radius-surface)] bg-bg-panel p-3"
             >
               <div className="flex-1 space-y-0.5 overflow-y-auto pr-1">
                 {folders.length === 0 && playlists.length === 0 ? (
@@ -438,6 +476,7 @@ export function AppShell({
                   </div>
                 ) : (
                   <SidebarTree
+                    drag={drag}
                     parentId={undefined}
                     depth={0}
                     foldersByParent={foldersByParent}
@@ -449,18 +488,39 @@ export function AppShell({
                   />
                 )}
               </div>
+              {(drag.source || drag.album) && (
+                <div
+                  className={cn(
+                    "rounded-[var(--radius-control)] py-2 text-center text-sm",
+                    drag.target && !drag.target.folderId && !drag.target.anchor
+                      ? "bg-brand/20 text-brand"
+                      : "bg-bg-interactive text-text-secondary",
+                  )}
+                >
+                  {drag.album ? "在根目录创建专辑歌单" : "移至根目录"}
+                </div>
+              )}
             </div>
           </aside>
+          <PanelResizeHandle {...panels.left} />
 
           {/* Main Scrollable Surface */}
-          <main className="relative isolate flex min-w-0 flex-1 flex-col overflow-hidden rounded-[var(--radius-surface)] bg-bg-surface">
+          <main className="relative isolate flex min-w-0 flex-1 flex-col overflow-hidden rounded-[var(--radius-surface)] bg-bg-panel">
             <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">{children}</div>
           </main>
         </div>
-        {fullscreen && <FullscreenPlayer />}
+        {fullscreen && <FullscreenPlayer controlsHidden={controlsHidden} />}
 
         {/* Optional Right Panel (Lyrics & Track Details) */}
-        {rightPanel}
+        <div className={showRight ? "contents" : "hidden"}>
+          <PanelResizeHandle {...panels.right} />
+        </div>
+        <div
+          className={showRight ? "flex shrink-0" : "hidden"}
+          style={{ width: panels.right.width }}
+        >
+          {rightPanel}
+        </div>
       </div>
 
       {/* Persistent Bottom Now-Playing Bar */}
@@ -479,6 +539,6 @@ export function AppShell({
         items={contextMenuItems}
         onClose={() => setContextMenu(null)}
       />
-    </div>
+    </BackgroundShell>
   );
 }

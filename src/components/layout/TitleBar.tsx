@@ -121,7 +121,7 @@ export function TitleBar() {
 
   if (mode === "custom") {
     return (
-      <header className="flex h-9 shrink-0 items-center justify-between border-b border-border-dark/30 bg-bg-base pl-3 select-none">
+      <header className="flex h-9 shrink-0 items-center justify-between bg-bg-bar pl-3 select-none">
         <div
           data-tauri-drag-region
           onDoubleClick={() => void handleToggleMaximize()}
