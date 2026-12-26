@@ -85,9 +85,9 @@ export function DownloadTrackDialog() {
         </DialogHeader>
 
         {track ? (
-          <div className="space-y-4">
+          <div className="min-w-0 space-y-4">
             {/* Track Summary */}
-            <div className="flex items-center gap-3 rounded-[var(--radius-surface)] bg-bg-interactive/60 p-3">
+            <div className="flex min-w-0 items-center gap-3 rounded-[var(--radius-surface)] bg-bg-interactive/60 p-3">
               <TrackCover
                 trackId={track.source === "local" ? track.id : undefined}
                 remoteCoverUrl={track.coverUrl ?? track.onlineMatch?.coverUrl}
