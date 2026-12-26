@@ -37,10 +37,15 @@ export interface FreshnessPolicy {
 
 /**
  * 返回可直接展开到 TanStack Query `queryOptions` / `useQuery` / `QueryClient` 的缓存策略。
+ * 在服务端（SSR / 预渲染）环境下将 `gcTime` 设为 `Infinity`，避免在 Node.js 进程中遗留长定时回收句柄。
  */
-export function getFreshnessPolicy(tier: FreshnessTier): FreshnessPolicy {
+export function getFreshnessPolicy(
+  tier: FreshnessTier,
+  options?: { isServer?: boolean },
+): FreshnessPolicy {
+  const isServer = options?.isServer ?? typeof window === "undefined";
   return {
     staleTime: STALE_TIME[tier],
-    gcTime: GC_TIME[tier],
+    gcTime: isServer ? Number.POSITIVE_INFINITY : GC_TIME[tier],
   };
 }
