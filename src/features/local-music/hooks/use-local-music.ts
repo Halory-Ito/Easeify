@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   entriesFromFileList,
+  isUserCancelError,
   pickLocalDirectoryHandle,
   queryDirectoryReadPermission,
   scanDirectoryHandle,
@@ -373,7 +374,7 @@ export function useLocalMusicImport() {
   });
 
   const importEntries = useCallback(
-    async (entries: LocalFileEntry[], options?: { folderId?: string }) => {
+    async (entries: LocalFileEntry[], options?: { folderId?: string; allowEmpty?: boolean }) => {
       const db = getEaseifyDb();
       if (!db) return 0;
 
@@ -384,7 +385,9 @@ export function useLocalMusicImport() {
           processed: 0,
           total: 0,
           importedCount: 0,
-          error: "未在所选内容中检测到支持的音频文件（支持 MP3 / FLAC / WAV / M4A / OGG / OPUS）",
+          error: options?.allowEmpty
+            ? null
+            : "未在所选内容中检测到支持的音频文件（支持 MP3 / FLAC / WAV / M4A / OGG / OPUS）",
         });
         return 0;
       }
@@ -490,11 +493,21 @@ export function useLocalMusicImport() {
 
   const addLocalFolderWithHandle = useCallback(async () => {
     const db = getEaseifyDb();
-    if (!db) return null;
+    if (!db) {
+      toast.error("本地数据库不可用");
+      return null;
+    }
 
-    const picked = await pickLocalDirectoryHandle();
+    let picked: { dirHandle: FileSystemDirectoryHandle; name: string } | null;
+    try {
+      picked = await pickLocalDirectoryHandle();
+    } catch (err) {
+      if (isUserCancelError(err)) return null;
+      throw err;
+    }
     if (!picked) return null;
 
+    const toastId = toast.loading(`正在扫描「${picked.name}」...`);
     setProgress({
       importing: true,
       processed: 0,
@@ -503,33 +516,45 @@ export function useLocalMusicImport() {
       error: null,
     });
 
-    const entries = await scanDirectoryHandle(picked.dirHandle);
-    if (!entries) {
-      setProgress((prev) => ({ ...prev, importing: false, error: "未获得该文件夹的读取权限" }));
+    try {
+      const entries = await scanDirectoryHandle(picked.dirHandle);
+      if (!entries) {
+        const message = "未获得该文件夹的读取权限";
+        setProgress((prev) => ({ ...prev, importing: false, error: message }));
+        toast.error(message, { id: toastId });
+        return null;
+      }
+
+      const folderId = `dir-${crypto.randomUUID()}`;
+      const count = await importEntries(entries, { folderId, allowEmpty: true });
+
+      const now = Date.now();
+      const record: LocalFolderRecord = {
+        id: folderId,
+        name: picked.name,
+        dirHandle: picked.dirHandle,
+        trackCount: count,
+        lastScannedAt: now,
+        addedAt: now,
+      };
+
+      try {
+        await db.localFolders.put(record);
+      } catch {
+        // Fallback when IndexedDB cannot clone FileSystemDirectoryHandle
+        await db.localFolders.put({ ...record, dirHandle: undefined });
+      }
+      toast.success(
+        count > 0 ? `扫描完成，已同步「${record.name}」` : `已添加空文件夹「${record.name}」`,
+        { id: toastId },
+      );
+      return record;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "扫描本地文件夹失败";
+      setProgress((prev) => ({ ...prev, importing: false, error: message }));
+      toast.error(message, { id: toastId });
       return null;
     }
-
-    const folderId = `dir-${crypto.randomUUID()}`;
-    const count = await importEntries(entries, { folderId });
-    if (count === 0) return null;
-
-    const now = Date.now();
-    const record: LocalFolderRecord = {
-      id: folderId,
-      name: picked.name,
-      dirHandle: picked.dirHandle,
-      trackCount: count,
-      lastScannedAt: now,
-      addedAt: now,
-    };
-
-    try {
-      await db.localFolders.put(record);
-    } catch {
-      // Fallback when IndexedDB cannot clone FileSystemDirectoryHandle
-      await db.localFolders.put({ ...record, dirHandle: undefined });
-    }
-    return record;
   }, [importEntries]);
 
   const addLocalFolderFromEntries = useCallback(
@@ -580,8 +605,9 @@ export function useLocalMusicImport() {
           return record;
         }
 
-        const count = await importEntries(entries, { folderId });
-        if (count === 0) {
+        const allowEmptyFolder = Boolean(options?.dirHandle || options?.folderName);
+        const count = await importEntries(entries, { folderId, allowEmpty: allowEmptyFolder });
+        if (count === 0 && !allowEmptyFolder) {
           toast.error("未检测到支持的音频文件（支持 MP3 / FLAC / WAV / M4A / OGG / OPUS）", {
             id: toastId,
           });
@@ -602,7 +628,10 @@ export function useLocalMusicImport() {
         } catch {
           await db.localFolders.put({ ...record, dirHandle: undefined });
         }
-        toast.success(`扫描完成，已同步「${record.name}」`, { id: toastId });
+        toast.success(
+          count > 0 ? `扫描完成，已同步「${record.name}」` : `已添加空文件夹「${record.name}」`,
+          { id: toastId },
+        );
         return record;
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "扫描本地文件夹失败", { id: toastId });
@@ -663,21 +692,6 @@ export function useLocalMusicImport() {
           });
         });
 
-      if (totalCount === 0 && !matched) {
-        await db.localFolders.delete(folderId);
-        const emptyMsg =
-          "该目录中未检测到支持的音频文件（支持 MP3 / FLAC / WAV / M4A / OGG / OPUS）";
-        setProgress({
-          importing: false,
-          processed: 0,
-          total: 0,
-          importedCount: 0,
-          error: emptyMsg,
-        });
-        toast.error(emptyMsg, { id: toastId });
-        return null;
-      }
-
       setProgress({
         importing: false,
         processed: totalCount,
@@ -686,9 +700,14 @@ export function useLocalMusicImport() {
         error: null,
       });
 
-      toast.success(`扫描完成，${formatScanDiffSummary(addedCount, removedCount)}`, {
-        id: toastId,
-      });
+      toast.success(
+        !matched && totalCount === 0
+          ? `已添加空文件夹「${picked.name}」`
+          : `扫描完成，${formatScanDiffSummary(addedCount, removedCount)}`,
+        {
+          id: toastId,
+        },
+      );
 
       if (addedTracks.length > 0) {
         void scheduleAutoScrapeForTracks(addedTracks, { silent: false });

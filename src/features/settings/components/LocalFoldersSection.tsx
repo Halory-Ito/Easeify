@@ -4,7 +4,10 @@ import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { ImportProgress } from "@/features/local-music/hooks/use-local-music";
-import { extractDroppedFolder } from "@/features/local-music/utils/file-picker";
+import {
+  extractDroppedFolder,
+  supportsDirectoryPicker,
+} from "@/features/local-music/utils/file-picker";
 import type { LocalFileEntry } from "@/features/local-music/utils/parse-audio-file";
 import type { LocalFolderRecord } from "@/lib/db/db";
 import { isTauriRuntime } from "@/lib/tauri";
@@ -15,6 +18,7 @@ export interface LocalFoldersSectionProps {
   isLoading: boolean;
   progress: ImportProgress;
   onAddNativeTauriFolder: () => Promise<LocalFolderRecord | null>;
+  onAddLocalFolderWithHandle?: () => Promise<LocalFolderRecord | null>;
   onAddFolderFromEntries: (
     entries: LocalFileEntry[],
     existingFolderId?: string,
@@ -42,6 +46,7 @@ export function LocalFoldersSection({
   isLoading,
   progress,
   onAddNativeTauriFolder,
+  onAddLocalFolderWithHandle,
   onAddFolderFromEntries,
   onAddFolderFromFileList,
   onRescanFolder,
@@ -62,10 +67,18 @@ export function LocalFoldersSection({
     }
   }, []);
 
-  const handleAddFolder = () => {
+  const handleAddFolder = async () => {
     if (tauriMode) {
-      void onAddNativeTauriFolder();
+      await onAddNativeTauriFolder();
       return;
+    }
+    if (supportsDirectoryPicker() && onAddLocalFolderWithHandle) {
+      try {
+        await onAddLocalFolderWithHandle();
+        return;
+      } catch {
+        // Fall back to webkitdirectory input when showDirectoryPicker is blocked or unavailable
+      }
     }
     rescanTargetIdRef.current = undefined;
     folderInputRef.current?.click();
@@ -122,7 +135,7 @@ export function LocalFoldersSection({
     event.preventDefault();
     setIsDragging(false);
     const dropped = await extractDroppedFolder(event.dataTransfer);
-    if (dropped.entries.length > 0) {
+    if (dropped.entries.length > 0 || dropped.dirHandle || dropped.folderName) {
       await onAddFolderFromEntries(dropped.entries, undefined, {
         dirHandle: dropped.dirHandle,
         folderName: dropped.folderName,
@@ -146,7 +159,7 @@ export function LocalFoldersSection({
         <Button
           variant="darkPill"
           disabled={progress.importing}
-          onClick={handleAddFolder}
+          onClick={() => void handleAddFolder()}
           className="px-4 py-1.5 text-[0.8125rem]"
         >
           <Plus className="h-4 w-4" />

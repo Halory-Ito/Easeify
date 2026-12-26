@@ -85,6 +85,7 @@ function SettingsPage() {
   const {
     progress,
     addNativeTauriFolder,
+    addLocalFolderWithHandle,
     addLocalFolderFromEntries,
     addLocalFolderFromFileList,
     rescanLocalFolder,
@@ -145,6 +146,7 @@ function SettingsPage() {
               isLoading={foldersLoading}
               progress={progress}
               onAddNativeTauriFolder={addNativeTauriFolder}
+              onAddLocalFolderWithHandle={addLocalFolderWithHandle}
               onAddFolderFromEntries={addLocalFolderFromEntries}
               onAddFolderFromFileList={addLocalFolderFromFileList}
               onRescanFolder={rescanLocalFolder}

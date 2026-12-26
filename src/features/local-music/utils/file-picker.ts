@@ -233,7 +233,7 @@ export async function extractDroppedFolder(
         if (handle && handle.kind === "directory") {
           const dirHandle = handle as FileSystemDirectoryHandle;
           const entries = await scanDirectoryHandle(dirHandle, { requestIfNeeded: false });
-          if (entries && entries.length > 0) {
+          if (entries) {
             return { entries, dirHandle, folderName: dirHandle.name };
           }
         }
@@ -243,8 +243,12 @@ export async function extractDroppedFolder(
     }
   }
 
+  const webkitEntries = items
+    .map((item) => item.webkitGetAsEntry?.() ?? null)
+    .filter((entry): entry is FileSystemEntry => entry !== null);
+  const firstDir = webkitEntries.find(isDirectoryEntry);
   const entries = await extractEntriesFromDataTransfer(dataTransfer);
-  return { entries };
+  return firstDir ? { entries, folderName: firstDir.name } : { entries };
 }
 
 export async function extractEntriesFromDataTransfer(
