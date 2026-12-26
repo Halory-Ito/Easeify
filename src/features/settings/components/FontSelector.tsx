@@ -1,3 +1,4 @@
+import { LoadingIndicator } from "@/components/ui/LoadingIndicator";
 import { Check, ChevronsUpDown, Loader2, RotateCcw, Search, Upload } from "lucide-react";
 import { type ChangeEvent, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
@@ -108,7 +109,7 @@ export function FontSelector({
 
             <PopoverContent className="w-[280px] p-0">
               {/* Search Box */}
-              <div className="border-b border-border-dark/40 p-2">
+              <div className="p-2">
                 <div className="relative">
                   <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
                   <Input
@@ -132,7 +133,7 @@ export function FontSelector({
                     }}
                     className="flex w-full cursor-pointer items-center justify-between rounded-[var(--radius-control)] px-3 py-2 text-left text-[0.8125rem] text-text-base transition-colors hover:bg-bg-interactive"
                   >
-                    <span className="truncate font-medium">默认（Spotify 风格）</span>
+                    <span className="truncate font-medium">默认</span>
                     {preference.mode === "default" ? (
                       <Check className="h-3.5 w-3.5 shrink-0 text-brand" />
                     ) : null}
@@ -193,17 +194,21 @@ export function FontSelector({
               </div>
 
               {/* Footer: Optional Local Font File Upload */}
-              <div className="border-t border-border-dark/40 p-1.5">
+              <div className="p-1.5">
                 <button
                   type="button"
                   disabled={loadingFile}
                   onClick={() => fileInputRef.current?.click()}
                   className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-[var(--radius-control)] px-3 py-1.5 text-[0.75rem] font-medium text-text-muted transition-colors hover:bg-bg-interactive hover:text-text-base disabled:opacity-50"
                 >
-                  <Upload className="h-3.5 w-3.5" />
-                  <span>
-                    {loadingFile ? "正在加载字体..." : "导入本地字体文件 (.ttf / .woff2)"}
-                  </span>
+                  {loadingFile ? (
+                    <LoadingIndicator label="正在加载字体" />
+                  ) : (
+                    <>
+                      <Upload className="h-3.5 w-3.5" />
+                      导入本地字体文件 (.ttf / .woff2)
+                    </>
+                  )}
                 </button>
               </div>
             </PopoverContent>

@@ -177,7 +177,7 @@ export function getFontDisplayLabel(pref: FontPreference): string {
   if (pref.mode === "file" && pref.customFileName) {
     return pref.customFileName;
   }
-  return "默认（Spotify 风格）";
+  return "默认";
 }
 
 export function useFontSync(): void {

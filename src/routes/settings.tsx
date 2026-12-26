@@ -1,9 +1,13 @@
+import { MaterialSelector } from "@/features/settings/components/MaterialSelector";
+import { CardStyleSelector } from "@/features/settings/components/CardStyleSelector";
+import { BackgroundSelector } from "@/features/settings/components/BackgroundSelector";
 import { ScrapeFailures } from "@/features/scraper/components/ScrapeFailures";
 import { createFileRoute } from "@tanstack/react-router";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLocalFolders, useLocalMusicImport } from "@/features/local-music/hooks/use-local-music";
 import { ScraperSettingsSection } from "@/features/scraper/components/ScraperSettingsSection";
 import { useScraperSettings } from "@/features/scraper/hooks/use-scraper-settings";
+import { AudioSourceSection } from "@/features/settings/components/AudioSourceSection";
 import { AccentColorSelector } from "@/features/settings/components/AccentColorSelector";
 import { FontSelector } from "@/features/settings/components/FontSelector";
 import { FontSizeSelector } from "@/features/settings/components/FontSizeSelector";
@@ -12,6 +16,7 @@ import { LocalFoldersSection } from "@/features/settings/components/LocalFolders
 import { RadiusSelector } from "@/features/settings/components/RadiusSelector";
 import { ThemeSelector } from "@/features/settings/components/ThemeSelector";
 import { TitleBarSelector } from "@/features/settings/components/TitleBarSelector";
+import { useAudioSourceSettings } from "@/features/settings/hooks/use-audio-source";
 import { useAccentColor } from "@/features/settings/hooks/use-accent-color";
 import { useFont, useSystemFonts } from "@/features/settings/hooks/use-font";
 import { useFontSize } from "@/features/settings/hooks/use-font-size";
@@ -37,10 +42,16 @@ function SettingsPage() {
   const { fontSize, setFontSize, resetFontSize } = useFontSize();
   const { mode: titleBarMode, setMode: setTitleBarMode } = useTitleBarMode();
   const {
+    settings: audioSourceSettings,
+    setQuality: setOnlineQuality,
+    setPreferLocal: setPreferLocalPlayback,
+  } = useAudioSourceSettings();
+  const {
     settings: scraperSettings,
     setProvider: setScraperProvider,
     setNeteaseCookie,
     setAutoScrape,
+    setReportListening,
   } = useScraperSettings();
   const {
     preference: fontPreference,
@@ -62,29 +73,37 @@ function SettingsPage() {
   } = useLocalMusicImport();
 
   return (
-    <div className="mx-auto max-w-[680px] space-y-5 py-2">
-      <header>
+    <div className="mx-auto flex h-full max-w-[680px] flex-col gap-5 py-2">
+      <header className="shrink-0">
         <h1 className="font-[family-name:var(--font-title)] text-[1.5rem] font-bold text-text-bright">
           设置
         </h1>
       </header>
 
-      <Tabs defaultValue="general" className="space-y-2">
-        <TabsList aria-label="设置分类">
+      <Tabs defaultValue="general" className="min-h-0 flex-1 gap-2">
+        <TabsList aria-label="设置分类" className="shrink-0">
           <TabsTrigger value="general">常规</TabsTrigger>
           <TabsTrigger value="theme">主题</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="general">
+        <TabsContent value="general" className="min-h-0 overflow-y-auto overscroll-contain pr-3">
           <div className="divide-y divide-border-dark/40">
             <LanguageSelector language={language} onChange={setLanguage} />
 
             <TitleBarSelector mode={titleBarMode} onChange={setTitleBarMode} />
 
+            <AudioSourceSection
+              settings={audioSourceSettings}
+              hasCookie={Boolean(scraperSettings.neteaseCookie)}
+              onChangeQuality={setOnlineQuality}
+              onTogglePreferLocal={setPreferLocalPlayback}
+            />
+
             <ScraperSettingsSection
               settings={scraperSettings}
               onChangeProvider={setScraperProvider}
               onSaveNeteaseCookie={setNeteaseCookie}
+              onToggleReporting={setReportListening}
               onToggleAutoScrape={setAutoScrape}
             />
 
@@ -102,9 +121,12 @@ function SettingsPage() {
           </div>
         </TabsContent>
 
-        <TabsContent value="theme">
+        <TabsContent value="theme" className="min-h-0 overflow-y-auto overscroll-contain pr-3">
           <div className="divide-y divide-border-dark/40">
             <ThemeSelector preference={preference} onChange={setTheme} />
+            <MaterialSelector />
+            <BackgroundSelector />
+            <CardStyleSelector />
 
             <AccentColorSelector
               preference={accentPreference}

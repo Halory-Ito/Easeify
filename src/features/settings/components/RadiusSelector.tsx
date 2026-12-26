@@ -45,11 +45,7 @@ export function RadiusSelector({ preset, onChange }: RadiusSelectorProps) {
             >
               <span
                 aria-hidden="true"
-                className={cn(
-                  "h-3 w-3 border-[1.5px]",
-                  previewClass,
-                  active ? "border-on-brand" : "border-current opacity-70",
-                )}
+                className={cn("h-3 w-3 bg-current", previewClass, !active && "opacity-70")}
               />
               <span>{label}</span>
             </button>

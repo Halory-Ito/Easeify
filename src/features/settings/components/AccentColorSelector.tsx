@@ -105,7 +105,7 @@ export function AccentColorSelector({
                       style={{ backgroundColor: color, color: checkColor }}
                       className={cn(
                         "flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-transform hover:scale-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text-base",
-                        active && "ring-2 ring-text-base ring-offset-2 ring-offset-bg-interactive",
+                        active && "scale-110",
                       )}
                     >
                       {active ? <Check className="h-3.5 w-3.5 stroke-[2.5]" /> : null}
@@ -134,7 +134,7 @@ export function AccentColorSelector({
                       className={cn(
                         "flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-transform hover:scale-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text-base",
                         isCustom
-                          ? "ring-2 ring-text-base ring-offset-2 ring-offset-bg-interactive"
+                          ? "scale-110"
                           : "bg-bg-card-elevated text-text-muted hover:text-text-base",
                       )}
                     >

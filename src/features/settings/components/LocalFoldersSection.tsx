@@ -137,7 +137,7 @@ export function LocalFoldersSection({
       onDrop={handleDrop}
       className={cn(
         "space-y-4 rounded-[8px] py-5 transition-colors",
-        isDragging && "bg-bg-interactive/60 px-3 ring-1 ring-brand",
+        isDragging && "bg-brand/15 px-3",
       )}
     >
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -165,7 +165,7 @@ export function LocalFoldersSection({
       {isLoading ? (
         <div className="h-12 animate-pulse rounded-[var(--radius-control)] bg-bg-interactive/60" />
       ) : folders.length === 0 ? (
-        <p className="py-2 text-[0.8125rem] text-text-muted">尚未添加文件夹</p>
+        <p className="py-2 text-center text-[0.8125rem] text-text-muted">尚未添加文件夹</p>
       ) : (
         <TooltipProvider>
           <div className="space-y-1">

@@ -1,4 +1,5 @@
 import { RenameItemDialog } from "@/features/library/components/RenameItemDialog";
+import { DownloadTrackDialog } from "@/features/netease/components/DownloadTrackDialog";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createRootRouteWithContext, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
@@ -194,7 +195,7 @@ function RootComponent() {
           description={
             deleteTarget?.kind === "folder"
               ? `确定要删除文件夹「${deleteTarget.item.name}」吗？其嵌套子文件夹将一并移除，内部歌单会自动保留并移回上级目录。`
-              : `确定要删除歌单「${deleteTarget?.item.name ?? ""}」吗？歌单内的本地歌曲不会被删除。`
+              : `确定要删除歌单「${deleteTarget?.item.name ?? ""}」吗？不会删除歌曲文件。`
           }
           confirmLabel="删除"
           destructive
@@ -203,6 +204,7 @@ function RootComponent() {
         />
 
         <RenameItemDialog />
+        <DownloadTrackDialog />
         <Toaster />
       </QueryClientProvider>
     </RootDocument>
