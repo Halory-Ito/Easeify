@@ -1,7 +1,16 @@
 import { VirtualTrackList } from "@/components/VirtualTrackList";
 import { LibraryDetailSkeleton } from "@/features/library/components/LibraryDetailSkeleton";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, ChevronRight, ListPlus, Pencil, Play, Trash2, X } from "lucide-react";
+import {
+  ArrowLeft,
+  ChevronRight,
+  ListPlus,
+  Pencil,
+  Play,
+  RefreshCw,
+  Trash2,
+  X,
+} from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -12,12 +21,14 @@ import {
   FolderPlaylistEditorModal,
 } from "@/features/library/components/FolderPlaylistEditorModal";
 import { PlaylistCoverPreview } from "@/features/library/components/PlaylistCover";
+import { useRefreshDynamicPlaylist } from "@/features/library/hooks/use-daily-playlist-sync";
 import {
   useLibraryActions,
   useLocalPlaylist,
   usePlaylistFolders,
 } from "@/features/library/hooks/use-local-library";
 import { usePlayerStore } from "@/features/player/stores/player-store";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/playlist/$id")({
   component: PlaylistDetailPage,
@@ -30,6 +41,11 @@ function PlaylistDetailPage() {
   const { folders: allFolders } = usePlaylistFolders();
   const { updatePlaylist, deletePlaylist, addTracksToPlaylist, removeTrackFromPlaylist } =
     useLibraryActions();
+  const {
+    canRefresh: canRefreshDynamic,
+    isRefreshing: isRefreshingDynamic,
+    refresh: refreshDynamicPlaylist,
+  } = useRefreshDynamicPlaylist(playlist);
 
   const setQueue = usePlayerStore((s) => s.setQueue);
 
@@ -155,6 +171,22 @@ function PlaylistDetailPage() {
             </TooltipTrigger>
             <TooltipContent>播放全部</TooltipContent>
           </Tooltip>
+
+          {canRefreshDynamic ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="icon"
+                  aria-label="刷新歌单"
+                  disabled={isRefreshingDynamic}
+                  onClick={refreshDynamicPlaylist}
+                >
+                  <RefreshCw className={cn("h-4 w-4", isRefreshingDynamic && "animate-spin")} />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>刷新歌单</TooltipContent>
+            </Tooltip>
+          ) : null}
 
           <Tooltip>
             <TooltipTrigger asChild>

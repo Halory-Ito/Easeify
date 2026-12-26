@@ -62,6 +62,8 @@ export interface Playlist {
   folderId?: string;
   source: "local" | "netease";
   sourceId?: string;
+  /** Last synced daily refresh cycle key (YYYY-MM-DD, 06:00 UTC+8 cutoff) for dynamic playlists */
+  lastSyncedCycle?: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -180,6 +182,22 @@ export function buildAlbumProfileKey(albumName: string, artist?: string): string
   return normalizedArtist ? `${normalizedAlbum}::${normalizedArtist}` : normalizedAlbum;
 }
 
+export interface DailyRecommendationTrack {
+  id: string;
+  title: string;
+  artists: string[];
+  album: string;
+  coverUrl?: string;
+  durationSec: number;
+}
+
+export interface DailyRecommendationSnapshot {
+  /** Refresh cycle date key in YYYY-MM-DD (Beijing time, 06:00 cutoff) */
+  dateKey: string;
+  tracks: DailyRecommendationTrack[];
+  syncedAt: number;
+}
+
 export interface ScrapeFailure {
   key: string;
   kind: "track" | "artist" | "album";
@@ -194,6 +212,7 @@ export interface ScrapeFailure {
 
 export class EaseifyDB extends Dexie {
   scrapeFailures!: EntityTable<ScrapeFailure, "key">;
+  dailyRecommendationHistory!: EntityTable<DailyRecommendationSnapshot, "dateKey">;
   tracks!: EntityTable<Track, "id">;
   playlists!: EntityTable<Playlist, "id">;
   playlistFolders!: EntityTable<PlaylistFolder, "id">;
@@ -267,6 +286,7 @@ export class EaseifyDB extends Dexie {
       albumProfiles: "key, name, provider, updatedAt",
     });
     this.version(6).stores({ scrapeFailures: "key, updatedAt" });
+    this.version(7).stores({ dailyRecommendationHistory: "dateKey, syncedAt" });
   }
 }
 

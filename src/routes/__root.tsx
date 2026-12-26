@@ -11,6 +11,7 @@ import {
   type EditorSubmitPayload,
   FolderPlaylistEditorModal,
 } from "@/features/library/components/FolderPlaylistEditorModal";
+import { useDailyPlaylistAutoSync } from "@/features/library/hooks/use-daily-playlist-sync";
 import {
   useLibraryActions,
   useLocalPlaylists,
@@ -20,6 +21,7 @@ import { LibrarySession } from "@/features/library/hooks/use-library-session";
 import { LyricPanel } from "@/features/player/components/LyricPanel";
 import { QueuePanel } from "@/features/player/components/QueuePanel";
 import { PlayerBar } from "@/features/player/components/PlayerBar";
+import { SplashScreenOverlay } from "@/features/settings/components/SplashScreenOverlay";
 import { useAccentColorSync } from "@/features/settings/hooks/use-accent-color";
 import { useFontSync } from "@/features/settings/hooks/use-font";
 import { useFontSizeSync } from "@/features/settings/hooks/use-font-size";
@@ -68,6 +70,7 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const { folders, isLoading: foldersLoading } = usePlaylistFolders();
   const { playlists, isLoading: playlistsLoading } = useLocalPlaylists();
+  useDailyPlaylistAutoSync(queryClient, playlists);
   const {
     createFolder,
     updateFolder,
@@ -205,6 +208,7 @@ function RootComponent() {
 
         <RenameItemDialog />
         <DownloadTrackDialog />
+        <SplashScreenOverlay />
         <Toaster />
       </QueryClientProvider>
     </RootDocument>

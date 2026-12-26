@@ -108,8 +108,8 @@ export function ImportPlaylistDialog() {
             </TabsContent>
             <TabsContent value="link">
               <Input
-                aria-label="网易云歌单链接或 ID"
-                placeholder="歌单链接或 ID"
+                aria-label="网易云歌单或每日推荐链接、数字 ID"
+                placeholder="歌单链接、每日推荐链接或数字 ID"
                 value={value}
                 disabled={action.isPending}
                 onChange={(event) => {

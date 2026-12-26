@@ -1,11 +1,15 @@
 import { TrackSourceIcon } from "@/components/TrackSourceIcon";
 import { trackDragProps } from "@/features/library/utils/track-drag";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, Download, ListPlus, Pause, Play } from "lucide-react";
+import { ArrowLeft, Download, Import, ListPlus, Pause, Play } from "lucide-react";
 import { useMemo, useState } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { PickPlaylistDialog } from "@/features/library/components/PickPlaylistDialog";
+import { useImportPlaylist } from "@/features/library/hooks/use-import-playlist";
+import { useLibrarySession } from "@/features/library/hooks/use-library-session";
+import { DAILY_RECOMMEND_SOURCE } from "@/features/library/utils/playlist-id";
 import { TrackContextMenu } from "@/features/local-music/components/TrackContextMenu";
 import { TrackCover } from "@/features/local-music/components/TrackCover";
 import { useTrackContextMenu } from "@/features/local-music/hooks/use-track-context-menu";
@@ -166,12 +170,19 @@ function Songs({
 
 export function RecommendationPage({ kind }: { kind: keyof typeof recommendations }) {
   const { query, configured, ready } = useHomeRecommendations();
+  const { playlists } = useLibrarySession();
   const matched = useMatchedTracks();
   const { settings: audioSource } = useAudioSourceSettings();
   const currentTrack = usePlayerStore(selectCurrentTrack);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const setQueue = usePlayerStore((s) => s.setQueue);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
+  const importPlaylist = useImportPlaylist(
+    () => undefined,
+    () => undefined,
+  );
+  const dailyImported =
+    kind === "daily" && playlists.some((playlist) => playlist.sourceId === DAILY_RECOMMEND_SOURCE);
 
   const tracks = query.data?.[kind];
   const setup = ready && (!configured || query.data === null);
@@ -228,19 +239,42 @@ export function RecommendationPage({ kind }: { kind: keyof typeof recommendation
         </div>
         {playableEntries.length > 0 ? (
           <TooltipProvider>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="circularPlay"
-                  aria-label="播放全部"
-                  onClick={() => handlePlayIndex(0)}
-                  className="h-11 w-11 shrink-0"
-                >
-                  <Play className="ml-0.5 h-5 w-5 fill-current" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>播放全部</TooltipContent>
-            </Tooltip>
+            <div className="flex shrink-0 items-center gap-2">
+              {kind === "daily" ? (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="icon"
+                      aria-label={dailyImported ? "每日推荐已导入" : "导入为歌单"}
+                      disabled={dailyImported || importPlaylist.isPending}
+                      onClick={() =>
+                        importPlaylist.mutate([DAILY_RECOMMEND_SOURCE], {
+                          onError: (err) => toast.error(err.message),
+                        })
+                      }
+                      className="h-10 w-10 bg-bg-interactive text-text-secondary hover:bg-bg-card-elevated hover:text-text-base"
+                    >
+                      <Import className="size-4" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>{dailyImported ? "每日推荐已导入" : "导入为歌单"}</TooltipContent>
+                </Tooltip>
+              ) : null}
+
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="circularPlay"
+                    aria-label="播放全部"
+                    onClick={() => handlePlayIndex(0)}
+                    className="h-11 w-11 shrink-0"
+                  >
+                    <Play className="ml-0.5 h-5 w-5 fill-current" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>播放全部</TooltipContent>
+              </Tooltip>
+            </div>
           </TooltipProvider>
         ) : null}
       </header>
