@@ -19,6 +19,7 @@ import {
   stripFileExtension,
 } from "@/features/local-music/utils/parse-audio-file";
 import { scheduleFolderScans } from "@/features/local-music/utils/scan-schedule";
+import { mergeLocalTrackVariants } from "@/features/local-music/utils/track-variants";
 import { scheduleAutoScrapeForTracks } from "@/features/scraper/utils/auto-scrape-runner";
 import { getEaseifyDb, type LocalFolderRecord, type Track } from "@/lib/db/db";
 import {
@@ -31,6 +32,15 @@ import {
 
 // Shared by the application scheduler and the settings page in this window.
 let scanRunning = false;
+const pendingDownloads = new Map<string, () => void>();
+function finishScan() {
+  scanRunning = false;
+  const next = pendingDownloads.entries().next().value;
+  if (next) {
+    pendingDownloads.delete(next[0]);
+    next[1]();
+  }
+}
 
 export interface ImportProgress {
   importing: boolean;
@@ -48,7 +58,7 @@ export function useLocalTracks(): {
     const db = getEaseifyDb();
     if (!db) return [];
     const items = await db.tracks.where("source").equals("local").toArray();
-    return items.sort((a, b) => b.addedAt - a.addedAt);
+    return mergeLocalTrackVariants(items).sort((a, b) => b.addedAt - a.addedAt);
   }, []);
 
   return {
@@ -806,7 +816,7 @@ export function useLocalMusicImport() {
       try {
         return await scanSingleFolder(folder);
       } finally {
-        scanRunning = false;
+        finishScan();
       }
     },
     [scanSingleFolder],
@@ -858,6 +868,16 @@ export function useLocalMusicImport() {
     addLocalFolderFromEntries,
     addLocalFolderFromFileList,
     rescanLocalFolder,
+    scanAfterDownload: useCallback(
+      (folder: LocalFolderRecord) => {
+        const run = () => {
+          void rescanLocalFolder(folder);
+        };
+        if (scanRunning) pendingDownloads.set(folder.id, run);
+        else run();
+      },
+      [rescanLocalFolder],
+    ),
     removeLocalFolder,
     deleteLocalTrack,
   };
@@ -1199,7 +1219,7 @@ export function useAutoScanLocalFolders() {
           errorMessage: message,
         };
       } finally {
-        scanRunning = false;
+        finishScan();
       }
     },
     [],

@@ -1,5 +1,7 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { useCallback, useEffect, useState } from "react";
+import { useLocalTracks } from "@/features/local-music/hooks/use-local-music";
+import { resolvePlaylistTracks } from "@/features/local-music/utils/track-variants";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   canMoveFolder,
   getDescendantFolderIds,
@@ -92,8 +94,11 @@ export function useLocalPlaylist(playlistId: string): {
   playlist: Playlist | null;
   breadcrumbs: PlaylistFolder[];
   tracks: Track[];
+  localTracks: Track[];
+  storedIds: Map<string, string>;
   isLoading: boolean;
 } {
+  const { tracks: localTracks, isLoading: loadingLocal } = useLocalTracks();
   const result = useLiveQuery(async () => {
     const db = getEaseifyDb();
     if (!db) {
@@ -127,11 +132,16 @@ export function useLocalPlaylist(playlistId: string): {
     return { playlist, breadcrumbs, tracks };
   }, [playlistId]);
 
+  const resolved = useMemo(
+    () => resolvePlaylistTracks(result?.tracks ?? [], localTracks),
+    [result?.tracks, localTracks],
+  );
   return {
     playlist: result?.playlist ?? null,
     breadcrumbs: result?.breadcrumbs ?? [],
-    tracks: result?.tracks ?? [],
-    isLoading: result === undefined,
+    ...resolved,
+    localTracks,
+    isLoading: result === undefined || loadingLocal,
   };
 }
 
@@ -468,6 +478,47 @@ export function useLibraryActions() {
     });
   }, []);
 
+  const addTrackToPlaylist = useCallback(
+    async (playlistId: string, track: Track): Promise<boolean> => {
+      const db = getEaseifyDb();
+      if (!db) return false;
+
+      let added = false;
+      await db.transaction("rw", [db.tracks, db.playlistTracks, db.playlists], async () => {
+        if (!(await db.playlists.get(playlistId))) throw new Error("歌单不存在");
+        const now = Date.now();
+        const existingTrack = await db.tracks.get(track.id);
+        if (!existingTrack) {
+          await db.tracks.put({
+            ...track,
+            addedAt: track.addedAt || now,
+          });
+        }
+
+        const existingLinks = await db.playlistTracks
+          .where("playlistId")
+          .equals(playlistId)
+          .toArray();
+        if (existingLinks.some((item) => item.trackId === track.id)) {
+          return;
+        }
+
+        const nextPosition =
+          existingLinks.reduce((max, item) => Math.max(max, item.position), -1) + 1;
+        await db.playlistTracks.add({
+          playlistId,
+          trackId: track.id,
+          position: nextPosition,
+          addedAt: now,
+        });
+        await db.playlists.update(playlistId, { updatedAt: now });
+        added = true;
+      });
+      return added;
+    },
+    [],
+  );
+
   const removeTrackFromPlaylist = useCallback(async (playlistId: string, trackId: string) => {
     const db = getEaseifyDb();
     if (!db) return;
@@ -497,6 +548,7 @@ export function useLibraryActions() {
     updatePlaylist,
     deletePlaylist,
     addTracksToPlaylist,
+    addTrackToPlaylist,
     removeTrackFromPlaylist,
     toggleLikeTrack,
   };
