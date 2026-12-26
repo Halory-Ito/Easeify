@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useScraperSettings } from "@/features/scraper/hooks/use-scraper-settings";
+import {
+  getActiveNeteaseCookie,
+  useScraperSettings,
+} from "@/features/scraper/hooks/use-scraper-settings";
 import { useLibrarySession } from "@/features/library/hooks/use-library-session";
-import { getFreshnessPolicy } from "@/lib/query-freshness";
-import { getHomeRecommendationsFn } from "@/server/netease";
-import { neteaseKeys } from "../queries/netease-queries";
+import { homeRecommendationsQueryOptions } from "../queries/netease-queries";
 
 export function musicCookie(raw: string) {
   const value = raw.trim().match(/(?:^|;\s*)MUSIC_U=([^;\s]+)/)?.[1] ?? raw.trim();
@@ -19,7 +20,7 @@ export function getNeteaseSession(cookie: string) {
 }
 export function useNeteaseSession() {
   const { settings } = useScraperSettings();
-  const cookie = musicCookie(settings.neteaseCookie);
+  const cookie = musicCookie(getActiveNeteaseCookie(settings));
   const [session, setSession] = useState<{ cookie: string; id: number }>();
   useEffect(() => {
     setSession(getNeteaseSession(cookie));
@@ -30,12 +31,10 @@ export function useNeteaseSession() {
 
 export function useHomeRecommendations() {
   const { cookie, ready, sessionId } = useNeteaseSession();
+  const baseOptions = homeRecommendationsQueryOptions({ cookie, sessionId });
   const query = useQuery({
-    queryKey: [...neteaseKeys.all, "home", sessionId],
-    enabled: ready && Boolean(cookie),
-    queryFn: () => getHomeRecommendationsFn({ data: { cookie } }),
-    ...getFreshnessPolicy("SHORT"),
-    retry: false,
+    ...baseOptions,
+    enabled: ready && baseOptions.enabled,
   });
   return { query, configured: ready && !!cookie, ready };
 }

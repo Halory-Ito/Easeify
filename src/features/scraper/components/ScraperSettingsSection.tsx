@@ -13,7 +13,10 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import type { ScraperSettings } from "@/features/scraper/hooks/use-scraper-settings";
+import {
+  getActiveNeteaseCookie,
+  type ScraperSettings,
+} from "@/features/scraper/hooks/use-scraper-settings";
 import { AVAILABLE_SCRAPER_PROVIDERS } from "@/lib/scraper/client";
 import type { ScraperProviderId } from "@/lib/scraper/types";
 
@@ -21,6 +24,7 @@ export interface ScraperSettingsSectionProps {
   settings: ScraperSettings;
   onChangeProvider: (provider: ScraperProviderId) => void;
   onSaveNeteaseCookie: (cookie: string) => void;
+  onToggleNeteaseCookie: (enabled: boolean) => void;
   onToggleReporting: (enabled: boolean) => void;
   onToggleAutoScrape: (enabled: boolean) => void;
 }
@@ -29,11 +33,14 @@ export function ScraperSettingsSection({
   settings,
   onChangeProvider,
   onSaveNeteaseCookie,
+  onToggleNeteaseCookie,
   onToggleReporting,
   onToggleAutoScrape,
 }: ScraperSettingsSectionProps) {
   const [cookieOpen, setCookieOpen] = useState(false);
   const [cookieDraft, setCookieDraft] = useState(settings.neteaseCookie);
+  const hasSavedCookie = Boolean(settings.neteaseCookie.trim());
+  const hasActiveCookie = Boolean(getActiveNeteaseCookie(settings));
 
   useEffect(() => {
     setCookieDraft(settings.neteaseCookie);
@@ -78,7 +85,7 @@ export function ScraperSettingsSection({
                   aria-label="配置可选 Cookie"
                   onClick={() => setCookieOpen((prev) => !prev)}
                   className={
-                    settings.neteaseCookie
+                    hasActiveCookie
                       ? "h-9 w-9 bg-bg-interactive text-brand hover:bg-bg-card-elevated"
                       : "h-9 w-9 bg-bg-interactive text-text-muted hover:bg-bg-card-elevated hover:text-text-base"
                   }
@@ -87,7 +94,11 @@ export function ScraperSettingsSection({
                 </Button>
               </TooltipTrigger>
               <TooltipContent>
-                {settings.neteaseCookie ? "已配置 Cookie（点击修改）" : "配置可选 Cookie"}
+                {hasActiveCookie
+                  ? "已启用 Cookie（点击修改）"
+                  : hasSavedCookie
+                    ? "已保存 Cookie，当前未启用（点击修改）"
+                    : "配置可选 Cookie"}
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>
@@ -140,6 +151,23 @@ export function ScraperSettingsSection({
 
       <div className="flex items-center justify-between gap-4 pt-1">
         <Label
+          htmlFor="netease-cookie-enabled-switch"
+          className="cursor-pointer text-[0.875rem] font-medium text-text-secondary"
+        >
+          启用 Cookie
+        </Label>
+
+        <Switch
+          id="netease-cookie-enabled-switch"
+          disabled={!hasSavedCookie}
+          checked={hasActiveCookie}
+          onCheckedChange={onToggleNeteaseCookie}
+          aria-label="启用网易云 Cookie"
+        />
+      </div>
+
+      <div className="flex items-center justify-between gap-4 pt-1">
+        <Label
           htmlFor="auto-scrape-switch"
           className="cursor-pointer text-[0.875rem] font-medium text-text-secondary"
         >
@@ -171,8 +199,8 @@ export function ScraperSettingsSection({
         </div>
         <Switch
           id="listening-report"
-          disabled={!settings.neteaseCookie}
-          checked={settings.reportListening}
+          disabled={!hasActiveCookie}
+          checked={hasActiveCookie && settings.reportListening}
           onCheckedChange={onToggleReporting}
         />
       </div>

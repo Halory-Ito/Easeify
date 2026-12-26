@@ -1,6 +1,9 @@
 import { mergeCredits } from "@/lib/scraper/track-info";
 import { toast } from "sonner";
-import { readScraperSettings } from "@/features/scraper/hooks/use-scraper-settings";
+import {
+  getActiveNeteaseCookie,
+  readScraperSettings,
+} from "@/features/scraper/hooks/use-scraper-settings";
 import { planAutoScrapeTargets } from "@/features/scraper/utils/auto-scrape-planner";
 import {
   type AlbumProfileRecord,
@@ -318,7 +321,7 @@ export async function scheduleAutoScrapeForTracks(
 
   const requestOptions: ScraperRequestOptions = {
     provider: settings.provider,
-    cookie: settings.neteaseCookie || undefined,
+    cookie: getActiveNeteaseCookie(settings) || undefined,
   };
 
   const silent = options?.silent ?? false;

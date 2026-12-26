@@ -1,6 +1,9 @@
 import { toast } from "sonner";
 import type { Track } from "@/lib/db/db";
-import { readScraperSettings } from "@/features/scraper/hooks/use-scraper-settings";
+import {
+  getActiveNeteaseCookie,
+  readScraperSettings,
+} from "@/features/scraper/hooks/use-scraper-settings";
 import { reportListeningFn } from "@/server/netease";
 
 export function beginReport(track: Track) {
@@ -11,15 +14,15 @@ export function beginReport(track: Track) {
         ? track.onlineMatch.providerId
         : undefined;
   const initial = readScraperSettings();
-  if (!id || !/^[1-9]\d{0,18}$/.test(id) || !initial.reportListening || !initial.neteaseCookie)
-    return;
+  const initialCookie = getActiveNeteaseCookie(initial);
+  if (!id || !/^[1-9]\d{0,18}$/.test(id) || !initial.reportListening || !initialCookie) return;
 
   return (time: number) => {
     const send = async () => {
       const current = readScraperSettings();
-      if (!current.reportListening || current.neteaseCookie !== initial.neteaseCookie) return;
-      const value =
-        current.neteaseCookie.match(/(?:^|;\s*)MUSIC_U=([^;]+)/)?.[1] ?? current.neteaseCookie;
+      const currentCookie = getActiveNeteaseCookie(current);
+      if (!current.reportListening || currentCookie !== initialCookie) return;
+      const value = currentCookie.match(/(?:^|;\s*)MUSIC_U=([^;]+)/)?.[1] ?? currentCookie;
       const cookie = "MUSIC_U=" + value;
       const ok = await reportListeningFn({ data: { id, time, cookie } }).catch(() => false);
       if (!ok)

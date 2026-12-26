@@ -8,7 +8,10 @@ import {
 } from "@/features/netease/utils/online-track";
 import { audioEngine } from "@/features/player/lib/audio-engine";
 import { selectCurrentTrack, usePlayerStore } from "@/features/player/stores/player-store";
-import { readScraperSettings } from "@/features/scraper/hooks/use-scraper-settings";
+import {
+  getActiveNeteaseCookie,
+  readScraperSettings,
+} from "@/features/scraper/hooks/use-scraper-settings";
 import { readAudioSourceSettings } from "@/features/settings/hooks/use-audio-source";
 import { getEaseifyDb } from "@/lib/db/db";
 import { useQueryClient } from "@tanstack/react-query";
@@ -94,7 +97,7 @@ export function usePlayerPlaybackSync(): void {
       }
 
       const { quality } = readAudioSourceSettings();
-      const cookie = musicCookie(readScraperSettings().neteaseCookie);
+      const cookie = musicCookie(getActiveNeteaseCookie(readScraperSettings()));
       const resolved = await client.fetchQuery(
         playbackOptions(currentTrack.sourceId, quality, {
           cookie,

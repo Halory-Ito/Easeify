@@ -6,7 +6,11 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLocalFolders, useLocalMusicImport } from "@/features/local-music/hooks/use-local-music";
 import { ScraperSettingsSection } from "@/features/scraper/components/ScraperSettingsSection";
-import { useScraperSettings } from "@/features/scraper/hooks/use-scraper-settings";
+import {
+  getActiveNeteaseCookie,
+  useScraperSettings,
+} from "@/features/scraper/hooks/use-scraper-settings";
+import { AboutSection } from "@/features/settings/components/AboutSection";
 import { AudioSourceSection } from "@/features/settings/components/AudioSourceSection";
 import { AccentColorSelector } from "@/features/settings/components/AccentColorSelector";
 import { FontSelector } from "@/features/settings/components/FontSelector";
@@ -14,14 +18,17 @@ import { FontSizeSelector } from "@/features/settings/components/FontSizeSelecto
 import { LanguageSelector } from "@/features/settings/components/LanguageSelector";
 import { LocalFoldersSection } from "@/features/settings/components/LocalFoldersSection";
 import { RadiusSelector } from "@/features/settings/components/RadiusSelector";
+import { SplashScreenSection } from "@/features/settings/components/SplashScreenSection";
 import { ThemeSelector } from "@/features/settings/components/ThemeSelector";
 import { TitleBarSelector } from "@/features/settings/components/TitleBarSelector";
+import { useAppInfo } from "@/features/settings/hooks/use-app-info";
 import { useAudioSourceSettings } from "@/features/settings/hooks/use-audio-source";
 import { useAccentColor } from "@/features/settings/hooks/use-accent-color";
 import { useFont, useSystemFonts } from "@/features/settings/hooks/use-font";
 import { useFontSize } from "@/features/settings/hooks/use-font-size";
 import { useLanguage } from "@/features/settings/hooks/use-language";
 import { useRadius } from "@/features/settings/hooks/use-radius";
+import { useSplashScreenSettings } from "@/features/settings/hooks/use-splash-screen";
 import { useTheme } from "@/features/settings/hooks/use-theme";
 import { useTitleBarMode } from "@/features/settings/hooks/use-titlebar";
 
@@ -42,6 +49,17 @@ function SettingsPage() {
   const { fontSize, setFontSize, resetFontSize } = useFontSize();
   const { mode: titleBarMode, setMode: setTitleBarMode } = useTitleBarMode();
   const {
+    settings: splashSettings,
+    previewUrl: splashPreviewUrl,
+    busy: splashBusy,
+    error: splashError,
+    changeMedia: changeSplashMedia,
+    setEnabled: setSplashEnabled,
+    setDurationSec: setSplashDurationSec,
+    triggerPreview: triggerSplashPreview,
+  } = useSplashScreenSettings();
+  const { appInfo, openLink } = useAppInfo();
+  const {
     settings: audioSourceSettings,
     setQuality: setOnlineQuality,
     setPreferLocal: setPreferLocalPlayback,
@@ -50,6 +68,7 @@ function SettingsPage() {
     settings: scraperSettings,
     setProvider: setScraperProvider,
     setNeteaseCookie,
+    setNeteaseCookieEnabled,
     setAutoScrape,
     setReportListening,
   } = useScraperSettings();
@@ -84,6 +103,7 @@ function SettingsPage() {
         <TabsList aria-label="设置分类" className="shrink-0">
           <TabsTrigger value="general">常规</TabsTrigger>
           <TabsTrigger value="theme">主题</TabsTrigger>
+          <TabsTrigger value="about">关于</TabsTrigger>
         </TabsList>
 
         <TabsContent value="general" className="min-h-0 overflow-y-auto overscroll-contain pr-3">
@@ -92,9 +112,20 @@ function SettingsPage() {
 
             <TitleBarSelector mode={titleBarMode} onChange={setTitleBarMode} />
 
+            <SplashScreenSection
+              settings={splashSettings}
+              previewUrl={splashPreviewUrl}
+              busy={splashBusy}
+              error={splashError}
+              onChangeMedia={(file) => void changeSplashMedia(file)}
+              onToggleEnabled={setSplashEnabled}
+              onChangeDuration={setSplashDurationSec}
+              onPreview={triggerSplashPreview}
+            />
+
             <AudioSourceSection
               settings={audioSourceSettings}
-              hasCookie={Boolean(scraperSettings.neteaseCookie)}
+              hasCookie={Boolean(getActiveNeteaseCookie(scraperSettings))}
               onChangeQuality={setOnlineQuality}
               onTogglePreferLocal={setPreferLocalPlayback}
             />
@@ -103,6 +134,7 @@ function SettingsPage() {
               settings={scraperSettings}
               onChangeProvider={setScraperProvider}
               onSaveNeteaseCookie={setNeteaseCookie}
+              onToggleNeteaseCookie={setNeteaseCookieEnabled}
               onToggleReporting={setReportListening}
               onToggleAutoScrape={setAutoScrape}
             />
@@ -152,6 +184,10 @@ function SettingsPage() {
 
             <FontSizeSelector fontSize={fontSize} onChange={setFontSize} onReset={resetFontSize} />
           </div>
+        </TabsContent>
+
+        <TabsContent value="about" className="min-h-0 overflow-y-auto overscroll-contain pr-3">
+          <AboutSection appInfo={appInfo} onOpenLink={(url) => void openLink(url)} />
         </TabsContent>
       </Tabs>
     </div>

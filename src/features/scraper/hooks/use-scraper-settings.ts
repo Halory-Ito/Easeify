@@ -4,6 +4,7 @@ import type { ScraperProviderId } from "@/lib/scraper/types";
 export interface ScraperSettings {
   provider: ScraperProviderId;
   neteaseCookie: string;
+  neteaseCookieEnabled: boolean;
   autoScrape: boolean;
   reportListening: boolean;
 }
@@ -14,9 +15,16 @@ const SCRAPER_EVENT = "easeify:scraper-settings-change";
 const DEFAULT_SETTINGS: ScraperSettings = {
   provider: "netease",
   neteaseCookie: "",
+  neteaseCookieEnabled: true,
   autoScrape: false,
   reportListening: false,
 };
+
+export function getActiveNeteaseCookie(
+  settings: Pick<ScraperSettings, "neteaseCookie" | "neteaseCookieEnabled">,
+): string {
+  return settings.neteaseCookieEnabled ? settings.neteaseCookie.trim() : "";
+}
 
 export function readScraperSettings(): ScraperSettings {
   if (typeof window === "undefined") return DEFAULT_SETTINGS;
@@ -27,6 +35,8 @@ export function readScraperSettings(): ScraperSettings {
     return {
       provider: parsed.provider === "netease" ? parsed.provider : "netease",
       neteaseCookie: typeof parsed.neteaseCookie === "string" ? parsed.neteaseCookie : "",
+      neteaseCookieEnabled:
+        typeof parsed.neteaseCookieEnabled === "boolean" ? parsed.neteaseCookieEnabled : true,
       reportListening: parsed.reportListening === true,
       autoScrape: typeof parsed.autoScrape === "boolean" ? parsed.autoScrape : false,
     };
@@ -48,6 +58,7 @@ export function useScraperSettings(): {
   settings: ScraperSettings;
   setProvider: (provider: ScraperProviderId) => void;
   setNeteaseCookie: (cookie: string) => void;
+  setNeteaseCookieEnabled: (enabled: boolean) => void;
   setReportListening: (enabled: boolean) => void;
   setAutoScrape: (enabled: boolean) => void;
 } {
@@ -83,7 +94,22 @@ export function useScraperSettings(): {
 
   const setNeteaseCookie = useCallback(
     (neteaseCookie: string) => {
-      update({ neteaseCookie: neteaseCookie.trim(), reportListening: false });
+      const trimmed = neteaseCookie.trim();
+      update({
+        neteaseCookie: trimmed,
+        neteaseCookieEnabled: Boolean(trimmed),
+        reportListening: false,
+      });
+    },
+    [update],
+  );
+
+  const setNeteaseCookieEnabled = useCallback(
+    (neteaseCookieEnabled: boolean) => {
+      update({
+        neteaseCookieEnabled,
+        ...(neteaseCookieEnabled ? {} : { reportListening: false }),
+      });
     },
     [update],
   );
@@ -99,6 +125,7 @@ export function useScraperSettings(): {
     settings,
     setProvider,
     setNeteaseCookie,
+    setNeteaseCookieEnabled,
     setAutoScrape,
     setReportListening: (reportListening: boolean) => update({ reportListening }),
   };

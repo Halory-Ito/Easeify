@@ -1,7 +1,10 @@
 import { useMutation } from "@tanstack/react-query";
 import { useLiveQuery } from "dexie-react-hooks";
 import { toast } from "sonner";
-import { readScraperSettings } from "@/features/scraper/hooks/use-scraper-settings";
+import {
+  getActiveNeteaseCookie,
+  readScraperSettings,
+} from "@/features/scraper/hooks/use-scraper-settings";
 import {
   buildAlbumCoverKey,
   buildArtistCoverKey,
@@ -83,7 +86,7 @@ export function useScrapeArtistMutation() {
       try {
         const record = await scrapeAndSaveArtist(normalized, {
           provider: settings.provider,
-          cookie: settings.neteaseCookie || undefined,
+          cookie: getActiveNeteaseCookie(settings) || undefined,
         });
 
         if (!record) {
@@ -122,7 +125,7 @@ export function useScrapeAlbumMutation() {
       try {
         const record = await scrapeAndSaveAlbum(normalized, artist, {
           provider: settings.provider,
-          cookie: settings.neteaseCookie || undefined,
+          cookie: getActiveNeteaseCookie(settings) || undefined,
         });
 
         if (!record) {
@@ -154,7 +157,7 @@ export function useScrapeTrackMutation() {
           track,
           {
             provider: settings.provider,
-            cookie: settings.neteaseCookie || undefined,
+            cookie: getActiveNeteaseCookie(settings) || undefined,
           },
           { preserveExisting: false },
         );

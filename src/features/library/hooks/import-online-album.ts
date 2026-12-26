@@ -1,7 +1,10 @@
 import { getEaseifyDb } from "@/lib/db/db";
 import type { QueryClient } from "@tanstack/react-query";
 import { albumOptions } from "@/features/netease/queries/netease-queries";
-import { readScraperSettings } from "@/features/scraper/hooks/use-scraper-settings";
+import {
+  getActiveNeteaseCookie,
+  readScraperSettings,
+} from "@/features/scraper/hooks/use-scraper-settings";
 import { getNeteaseSession, musicCookie } from "@/features/netease/hooks/use-home-recommendations";
 import { appendImportedTracks } from "./append-imported-tracks";
 
@@ -15,7 +18,7 @@ export async function importOnlineAlbum(
   const db = getEaseifyDb();
   if (!db) throw new Error();
   const { cookie, id: sessionId } = getNeteaseSession(
-    musicCookie(readScraperSettings().neteaseCookie),
+    musicCookie(getActiveNeteaseCookie(readScraperSettings())),
   );
   const { album, tracks } = await client.fetchQuery(albumOptions(albumId, { cookie, sessionId }));
   if (!album || album.id !== albumId || !tracks.length) throw new Error();

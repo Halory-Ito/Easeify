@@ -4,7 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { getEaseifyDb, type Track, type ScrapeFailure } from "@/lib/db/db";
 import { scraperClient } from "@/lib/scraper/client";
-import { readScraperSettings } from "./use-scraper-settings";
+import { getActiveNeteaseCookie, readScraperSettings } from "./use-scraper-settings";
 import {
   scrapeAndSaveTrack,
   scrapeAndSaveArtist,
@@ -13,7 +13,7 @@ import {
 
 function options() {
   const settings = readScraperSettings();
-  return { provider: settings.provider, cookie: settings.neteaseCookie || undefined };
+  return { provider: settings.provider, cookie: getActiveNeteaseCookie(settings) || undefined };
 }
 
 export function useTrackMatch(track: Track, onClose: () => void) {
