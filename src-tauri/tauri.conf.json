@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "vp dev --port 5173 --strictPort",
     "devUrl": "http://localhost:5173",
-    "beforeBuildCommand": "vp run build:tauri",
+    "beforeBuildCommand": "vp run build:desktop",
     "frontendDist": "../dist/client"
   },
   "app": {
@@ -34,6 +34,10 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "externalBin": ["binaries/easeify-node"],
+    "resources": {
+      "resources/server": "server"
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

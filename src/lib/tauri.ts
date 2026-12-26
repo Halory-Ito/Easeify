@@ -6,8 +6,31 @@ export interface TauriScannedFile {
   lastModifiedMs: number;
 }
 
+export interface LocalServerConfig {
+  baseUrl: string;
+  token: string;
+}
+
+let cachedLocalServerPromise: Promise<LocalServerConfig | null> | null = null;
+
 export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+/**
+ * Returns the bundled local Node server endpoint when running in a packaged Tauri build.
+ * Returns `null` in Web mode or `tauri dev` (where Vite dev server handles `/_serverFn/*`).
+ */
+export function getLocalServerConfig(): Promise<LocalServerConfig | null> {
+  if (!isTauriRuntime()) {
+    return Promise.resolve(null);
+  }
+  if (!cachedLocalServerPromise) {
+    cachedLocalServerPromise = import("@tauri-apps/api/core")
+      .then(({ invoke }) => invoke<LocalServerConfig | null>("get_local_server_config"))
+      .catch(() => null);
+  }
+  return cachedLocalServerPromise;
 }
 
 export async function pickNativeDirectory(): Promise<{ path: string; name: string } | null> {

@@ -129,6 +129,7 @@ jobs:
         shell: bash
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
+          TAURI_ENV_TARGET_TRIPLE: ${{ matrix.rust_target }}
         run: |
           if [ -n "${{ matrix.rust_target }}" ]; then
             vp run tauri:build --bundles "${{ matrix.bundles }}" --target "${{ matrix.rust_target }}"

@@ -16,6 +16,7 @@
     "dev": "vp dev",
     "build": "vp build",
     "build:tauri": "vp build --mode tauri",
+    "build:desktop": "vp build --mode tauri && node scripts/prepare-tauri-sidecar.mjs",
     "preview": "vp preview",
     "check": "vp check",
     "test": "vp test",

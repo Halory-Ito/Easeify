@@ -1,10 +1,13 @@
 use serde::Serialize;
+use std::collections::hash_map::RandomState;
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::Path;
-use std::process::Command;
-use std::sync::OnceLock;
-use std::time::UNIX_EPOCH;
+use std::hash::{BuildHasher, Hasher};
+use std::io::{BufRead, BufReader};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 use tauri::Manager;
 
 const SUPPORTED_EXTENSIONS: &[&str] = &[
@@ -12,6 +15,241 @@ const SUPPORTED_EXTENSIONS: &[&str] = &[
 ];
 
 static SYSTEM_FONTS_CACHE: OnceLock<Vec<String>> = OnceLock::new();
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LocalServerConfig {
+    base_url: String,
+    token: String,
+}
+
+#[derive(Clone)]
+enum ServerStatus {
+    Disabled,
+    Starting,
+    Ready(LocalServerConfig),
+    Failed(String),
+}
+
+struct NodeSidecarState {
+    status: Mutex<ServerStatus>,
+    ready_signal: Condvar,
+    child: Mutex<Option<Child>>,
+}
+
+impl NodeSidecarState {
+    fn new(initial: ServerStatus) -> Arc<Self> {
+        Arc::new(Self {
+            status: Mutex::new(initial),
+            ready_signal: Condvar::new(),
+            child: Mutex::new(None),
+        })
+    }
+
+    fn set_status(&self, next: ServerStatus) {
+        if let Ok(mut guard) = self.status.lock() {
+            *guard = next;
+            self.ready_signal.notify_all();
+        }
+    }
+
+    fn wait_ready(&self, timeout: Duration) -> Result<Option<LocalServerConfig>, String> {
+        let mut guard = self.status.lock().map_err(|_| "服务状态锁异常".to_string())?;
+        let deadline = Instant::now() + timeout;
+        loop {
+            match &*guard {
+                ServerStatus::Disabled => return Ok(None),
+                ServerStatus::Ready(cfg) => return Ok(Some(cfg.clone())),
+                ServerStatus::Failed(err) => return Err(err.clone()),
+                ServerStatus::Starting => {
+                    let remaining = deadline.saturating_duration_since(Instant::now());
+                    if remaining.is_zero() {
+                        return Err("内置 Node 服务启动超时".to_string());
+                    }
+                    let (next_guard, wait_res) = self
+                        .ready_signal
+                        .wait_timeout(guard, remaining)
+                        .map_err(|_| "等待内置服务时锁异常".to_string())?;
+                    guard = next_guard;
+                    if wait_res.timed_out() && matches!(*guard, ServerStatus::Starting) {
+                        return Err("内置 Node 服务启动超时".to_string());
+                    }
+                }
+            }
+        }
+    }
+
+    fn shutdown(&self) {
+        if let Ok(mut guard) = self.child.lock() {
+            if let Some(mut child) = guard.take() {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+        }
+    }
+}
+
+fn generate_server_token() -> String {
+    let mut token = String::with_capacity(64);
+    for round in 0..4u64 {
+        let state = RandomState::new();
+        let mut hasher = state.build_hasher();
+        hasher.write_u64(round);
+        hasher.write_u32(std::process::id());
+        let nanos = std::time::SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        hasher.write_u128(nanos);
+        token.push_str(&format!("{:016x}", hasher.finish()));
+    }
+    token
+}
+
+fn resolve_bundled_node_binary() -> Option<PathBuf> {
+    let exe_dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    let bin_name = if cfg!(target_os = "windows") {
+        "easeify-node.exe"
+    } else {
+        "easeify-node"
+    };
+    let direct = exe_dir.join(bin_name);
+    if direct.is_file() {
+        return Some(direct);
+    }
+    None
+}
+
+fn resolve_bundled_server_entry(app: &tauri::App) -> Option<PathBuf> {
+    let resource_dir = app.path().resource_dir().ok()?;
+    let candidates = [
+        resource_dir.join("server").join("entry.mjs"),
+        resource_dir
+            .join("resources")
+            .join("server")
+            .join("entry.mjs"),
+    ];
+    candidates.into_iter().find(|path| path.is_file())
+}
+
+fn spawn_bundled_node_server(app: &tauri::App, sidecar: Arc<NodeSidecarState>) {
+    // In `tauri dev`, Vite dev server (`devUrl`) already serves `/_serverFn/*`.
+    if cfg!(debug_assertions) {
+        sidecar.set_status(ServerStatus::Disabled);
+        return;
+    }
+
+    let Some(node_bin) = resolve_bundled_node_binary() else {
+        sidecar.set_status(ServerStatus::Failed(
+            "未找到内置 Node 运行时（easeify-node）".to_string(),
+        ));
+        return;
+    };
+
+    let Some(entry_path) = resolve_bundled_server_entry(app) else {
+        sidecar.set_status(ServerStatus::Failed(
+            "未找到内置服务端入口（server/entry.mjs）".to_string(),
+        ));
+        return;
+    };
+
+    let Some(server_dir) = entry_path.parent().map(Path::to_path_buf) else {
+        sidecar.set_status(ServerStatus::Failed("服务端目录路径无效".to_string()));
+        return;
+    };
+
+    let token = generate_server_token();
+    let mut cmd = Command::new(&node_bin);
+    cmd.arg(&entry_path)
+        .current_dir(&server_dir)
+        .env("EASEIFY_SERVER_TOKEN", &token)
+        .env("NODE_ENV", "production")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit());
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    let mut child = match cmd.spawn() {
+        Ok(child) => child,
+        Err(err) => {
+            sidecar.set_status(ServerStatus::Failed(format!(
+                "启动内置 Node 服务失败: {err}"
+            )));
+            return;
+        }
+    };
+
+    let stdout = match child.stdout.take() {
+        Some(stdout) => stdout,
+        None => {
+            let _ = child.kill();
+            sidecar.set_status(ServerStatus::Failed("无法读取内置服务输出流".to_string()));
+            return;
+        }
+    };
+
+    if let Ok(mut guard) = sidecar.child.lock() {
+        *guard = Some(child);
+    }
+
+    std::thread::spawn(move || {
+        let mut reader = BufReader::new(stdout);
+        let mut line = String::new();
+        loop {
+            line.clear();
+            match reader.read_line(&mut line) {
+                Ok(0) => {
+                    sidecar.set_status(ServerStatus::Failed(
+                        "内置 Node 服务在就绪前意外退出".to_string(),
+                    ));
+                    break;
+                }
+                Ok(_) => {
+                    let trimmed = line.trim();
+                    if let Some(port_str) = trimmed.strip_prefix("EASEIFY_SERVER_PORT=") {
+                        if let Ok(port) = port_str.parse::<u16>() {
+                            sidecar.set_status(ServerStatus::Ready(LocalServerConfig {
+                                base_url: format!("http://127.0.0.1:{port}"),
+                                token: token.clone(),
+                            }));
+                            // Continue draining stdout so the child process never blocks on a full pipe.
+                            loop {
+                                line.clear();
+                                match reader.read_line(&mut line) {
+                                    Ok(0) | Err(_) => break,
+                                    Ok(_) => {}
+                                }
+                            }
+                            break;
+                        }
+                    }
+                }
+                Err(err) => {
+                    sidecar.set_status(ServerStatus::Failed(format!(
+                        "读取内置 Node 服务状态失败: {err}"
+                    )));
+                    break;
+                }
+            }
+        }
+    });
+}
+
+#[tauri::command]
+async fn get_local_server_config(
+    state: tauri::State<'_, Arc<NodeSidecarState>>,
+) -> Result<Option<LocalServerConfig>, String> {
+    let sidecar = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || sidecar.wait_ready(Duration::from_secs(15)))
+        .await
+        .map_err(|err| format!("查询内置服务状态失败: {err}"))?
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -286,16 +524,23 @@ async fn open_external_url(url: String) -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .setup(|app| {
+    let sidecar = NodeSidecarState::new(ServerStatus::Starting);
+    let sidecar_for_setup = sidecar.clone();
+    let sidecar_for_exit = sidecar.clone();
+
+    let app = tauri::Builder::default()
+        .manage(sidecar)
+        .setup(move |app| {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.center();
             }
+            spawn_bundled_node_server(app, sidecar_for_setup);
             Ok(())
         })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .invoke_handler(tauri::generate_handler![
+            get_local_server_config,
             scan_music_folder,
             read_local_file_bytes,
             save_file_in_folder,
@@ -303,6 +548,12 @@ pub fn run() {
             reveal_in_folder,
             open_external_url
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Easeify");
+        .build(tauri::generate_context!())
+        .expect("error while building Easeify");
+
+    app.run(move |_app_handle, event| {
+        if let tauri::RunEvent::Exit = event {
+            sidecar_for_exit.shutdown();
+        }
+    });
 }
