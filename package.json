@@ -1,7 +1,16 @@
 {
   "name": "easeify",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
+  "homepage": "https://github.com/Halory-Ito/Easeify",
+  "author": {
+    "name": "Halory",
+    "url": "https://github.com/Halory-Ito"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Halory-Ito/Easeify.git"
+  },
   "type": "module",
   "scripts": {
     "dev": "vp dev",

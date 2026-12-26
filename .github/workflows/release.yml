@@ -1,0 +1,114 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - master
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check-version:
+    name: Check Version & Changelog
+    runs-on: ubuntu-latest
+    outputs:
+      should_release: ${{ steps.version.outputs.should_release }}
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      prev_tag: ${{ steps.version.outputs.prev_tag }}
+      is_prerelease: ${{ steps.version.outputs.is_prerelease }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check version and generate release notes
+        id: version
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: node scripts/release-notes.mjs --github-output "$GITHUB_OUTPUT" --write-notes release-notes.md
+
+      - name: Upload release notes artifact
+        if: steps.version.outputs.should_release == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-notes
+          path: release-notes.md
+          retention-days: 1
+
+  build-and-release:
+    name: Build Installer & Publish Release
+    needs: check-version
+    if: needs.check-version.outputs.should_release == 'true'
+    runs-on: windows-latest
+    steps:
+      - name: Preserve LF line endings on checkout
+        run: git config --global core.autocrlf false
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Vite+
+        uses: voidzero-dev/setup-vp@v1.23.1
+        with:
+          node-version: "24"
+          cache: true
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Run checks and tests
+        run: |
+          vp check
+          vp test
+
+      - name: Build Windows x64 NSIS installer
+        run: vp run tauri:build --bundles nsis
+
+      - name: Download release notes
+        uses: actions/download-artifact@v4
+        with:
+          name: release-notes
+          path: .
+
+      - name: Create tag and publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ needs.check-version.outputs.tag }}
+          RELEASE_SHA: ${{ github.sha }}
+          IS_PRERELEASE: ${{ needs.check-version.outputs.is_prerelease }}
+        run: |
+          $installers = Get-ChildItem -Path "src-tauri/target/release/bundle/nsis" -Filter "*.exe" -File
+          if (-not $installers) {
+            throw "No NSIS installer (.exe) found in src-tauri/target/release/bundle/nsis"
+          }
+
+          $assetPaths = $installers | ForEach-Object { $_.FullName }
+          $releaseArgs = @(
+            "release", "create", $env:RELEASE_TAG,
+            "--target", $env:RELEASE_SHA,
+            "--title", $env:RELEASE_TAG,
+            "--notes-file", "release-notes.md"
+          )
+          if ($env:IS_PRERELEASE -eq "true") {
+            $releaseArgs += "--prerelease"
+          }
+          $releaseArgs += $assetPaths
+
+          gh @releaseArgs
