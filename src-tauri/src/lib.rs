@@ -5,6 +5,7 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::OnceLock;
 use std::time::UNIX_EPOCH;
+use tauri::Manager;
 
 const SUPPORTED_EXTENSIONS: &[&str] = &[
     "mp3", "flac", "wav", "m4a", "aac", "ogg", "opus", "aiff", "aif", "wma", "webm", "alac", "lrc",
@@ -244,9 +245,54 @@ async fn reveal_in_folder(file_path: String) -> Result<(), String> {
     .map_err(|err| format!("打开目录任务失败: {err}"))?
 }
 
+#[tauri::command]
+async fn open_external_url(url: String) -> Result<(), String> {
+    let trimmed = url.trim().to_string();
+    let is_http = trimmed.starts_with("https://") || trimmed.starts_with("http://");
+    if !is_http || trimmed.chars().any(|ch| ch.is_whitespace() || ch.is_control()) {
+        return Err("仅支持打开合法的 HTTP/HTTPS 链接".to_string());
+    }
+
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "windows")]
+        {
+            Command::new("rundll32")
+                .args(["url.dll,FileProtocolHandler", &trimmed])
+                .spawn()
+                .map_err(|err| format!("无法打开外部链接: {err}"))?;
+        }
+
+        #[cfg(target_os = "macos")]
+        {
+            Command::new("open")
+                .arg(&trimmed)
+                .spawn()
+                .map_err(|err| format!("无法打开外部链接: {err}"))?;
+        }
+
+        #[cfg(all(unix, not(target_os = "macos")))]
+        {
+            Command::new("xdg-open")
+                .arg(&trimmed)
+                .spawn()
+                .map_err(|err| format!("无法打开外部链接: {err}"))?;
+        }
+
+        Ok(())
+    })
+    .await
+    .map_err(|err| format!("打开外部链接任务失败: {err}"))?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .setup(|app| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.center();
+            }
+            Ok(())
+        })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .invoke_handler(tauri::generate_handler![
@@ -254,7 +300,8 @@ pub fn run() {
             read_local_file_bytes,
             save_file_in_folder,
             list_system_fonts,
-            reveal_in_folder
+            reveal_in_folder,
+            open_external_url
         ])
         .run(tauri::generate_context!())
         .expect("error while running Easeify");

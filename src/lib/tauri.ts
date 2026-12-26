@@ -145,3 +145,30 @@ export async function subscribeNativeWindowResize(
   });
   return unlisten;
 }
+
+export async function getNativeAppVersion(): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  const { getVersion } = await import("@tauri-apps/api/app");
+  return getVersion();
+}
+
+export async function openExternalUrl(url: string): Promise<void> {
+  const trimmed = url.trim();
+  if (!/^https?:\/\//i.test(trimmed)) {
+    throw new Error("仅支持打开 HTTP/HTTPS 链接");
+  }
+
+  if (isTauriRuntime()) {
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      await invoke<void>("open_external_url", { url: trimmed });
+      return;
+    } catch {
+      // Fall back to window.open if native opener fails
+    }
+  }
+
+  if (typeof window !== "undefined") {
+    window.open(trimmed, "_blank", "noopener,noreferrer");
+  }
+}
