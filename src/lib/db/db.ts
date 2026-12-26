@@ -52,6 +52,7 @@ export interface Track {
 }
 
 export interface Playlist {
+  sidebarOrder?: number;
   id: string;
   name: string;
   description?: string;
@@ -97,6 +98,8 @@ export interface PlayHistoryItem {
   id?: number;
   trackId: string;
   playedAt: number;
+  listenedSec?: number;
+  onlineTrack?: Track;
 }
 
 export interface CoverRecord {
