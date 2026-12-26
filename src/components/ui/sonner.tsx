@@ -26,16 +26,15 @@ export function Toaster({ ...props }: ToasterProps) {
       }}
       style={
         {
-          "--normal-bg": "var(--color-bg-card-elevated)",
+          "--normal-bg": "var(--material-overlay, var(--color-solid-elevated))",
           "--normal-text": "var(--color-text-base)",
-          "--normal-border": "var(--color-border-dark)",
           "--border-radius": "var(--radius-overlay)",
         } as CSSProperties
       }
       toastOptions={{
         classNames: {
           toast:
-            "group toast !rounded-[var(--radius-overlay)] !border !border-border-dark/60 !bg-bg-card-elevated !font-[family-name:var(--font-sans)] !text-text-base !shadow-[var(--shadow-heavy)]",
+            "group toast !rounded-[var(--radius-overlay)] !border-0 !bg-bg-overlay !font-[family-name:var(--font-sans)] !text-text-base !shadow-[var(--shadow-heavy)]",
           title: "!text-[0.8125rem] !font-semibold !text-text-base",
           description: "!text-[0.75rem] !text-text-muted",
         },

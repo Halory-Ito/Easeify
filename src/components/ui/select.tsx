@@ -24,7 +24,7 @@ function SelectTrigger({
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
       className={cn(
-        "flex h-9 w-full cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-control)] bg-bg-surface px-3.5 py-1.5 text-[0.875rem] whitespace-nowrap text-text-base shadow-[var(--shadow-inset-border)] transition-colors outline-none data-[placeholder]:text-text-muted focus-visible:ring-1 focus-visible:ring-text-base disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1",
+        "flex h-9 w-full cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-control)] bg-bg-interactive px-3.5 py-1.5 text-[0.875rem] whitespace-nowrap text-text-base transition-colors outline-none data-[placeholder]:text-text-muted focus-visible:ring-1 focus-visible:ring-text-base disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1",
         className,
       )}
       {...props}
@@ -77,8 +77,9 @@ function SelectContent({
   className,
   children,
   position = "popper",
+  showScrollButtons = true,
   ...props
-}: ComponentProps<typeof SelectPrimitive.Content>) {
+}: ComponentProps<typeof SelectPrimitive.Content> & { showScrollButtons?: boolean }) {
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Content
@@ -86,15 +87,15 @@ function SelectContent({
         position={position}
         sideOffset={4}
         className={cn(
-          "relative z-50 max-h-60 min-w-[8rem] overflow-hidden rounded-[var(--radius-overlay)] bg-bg-card-elevated text-text-base shadow-[var(--shadow-heavy)] ring-1 ring-border-dark/50",
+          "relative z-50 max-h-60 min-w-[8rem] overflow-hidden rounded-[var(--radius-overlay)] bg-bg-overlay text-text-base shadow-[var(--shadow-heavy)]",
           position === "popper" && "w-[var(--radix-select-trigger-width)]",
           className,
         )}
         {...props}
       >
-        <SelectScrollUpButton />
+        {showScrollButtons && <SelectScrollUpButton />}
         <SelectPrimitive.Viewport className="p-1">{children}</SelectPrimitive.Viewport>
-        <SelectScrollDownButton />
+        {showScrollButtons && <SelectScrollDownButton />}
       </SelectPrimitive.Content>
     </SelectPrimitive.Portal>
   );

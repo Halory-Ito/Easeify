@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 
 export interface ContextMenuItem {
@@ -64,18 +65,19 @@ export function ContextMenu({ position, items, onClose }: ContextMenuProps) {
     };
   }, [position, onClose]);
 
-  if (!position || items.length === 0) return null;
+  if (!position || items.length === 0 || typeof document === "undefined") return null;
 
   const left = coords?.x ?? position.x;
   const top = coords?.y ?? position.y;
 
-  return (
+  // Escape isolated page layers and transformed virtual rows.
+  return createPortal(
     <div
       ref={menuRef}
       role="menu"
       onContextMenu={(event) => event.preventDefault()}
       style={{ left: `${left}px`, top: `${top}px` }}
-      className="fixed z-50 min-w-[176px] rounded-[var(--radius-overlay)] bg-bg-card-elevated p-1.5 shadow-[var(--shadow-heavy)] ring-1 ring-border-dark/40"
+      className="fixed z-50 max-h-[calc(100dvh-16px)] w-max min-w-[min(176px,100vw-16px)] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-[var(--radius-overlay)] bg-bg-overlay p-1.5 shadow-[var(--shadow-heavy)]"
     >
       {items.map((item) => (
         <div key={item.id}>
@@ -99,6 +101,7 @@ export function ContextMenu({ position, items, onClose }: ContextMenuProps) {
           </button>
         </div>
       ))}
-    </div>
+    </div>,
+    document.body,
   );
 }

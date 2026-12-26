@@ -1,5 +1,7 @@
 @import "tailwindcss";
 @import "atropos/atropos.css";
+@import "./media-card.css";
+@import "./material.css";
 
 @theme {
   /* Keep layout spacing independent of root font-size scaling */
@@ -12,8 +14,10 @@
   --color-on-negative: #000000;
   --color-bg-base: #121212;
   --color-bg-surface: #181818;
-  --color-bg-interactive: #1f1f1f;
-  --color-bg-card-elevated: #252525;
+  --color-solid-interactive: #1f1f1f;
+  --color-bg-interactive: var(--color-solid-interactive);
+  --color-solid-elevated: #252525;
+  --color-bg-card-elevated: var(--color-solid-elevated);
   --color-bg-card-mid: #272727;
   --color-bg-light: #eeeeee;
 
@@ -96,8 +100,10 @@ html[data-theme="light"] {
   --color-on-negative: #ffffff;
   --color-bg-base: #f2f2f2;
   --color-bg-surface: #ffffff;
-  --color-bg-interactive: #efefef;
-  --color-bg-card-elevated: #e5e5e5;
+  --color-solid-interactive: #efefef;
+  --color-bg-interactive: var(--color-solid-interactive);
+  --color-solid-elevated: #e5e5e5;
+  --color-bg-card-elevated: var(--color-solid-elevated);
   --color-bg-card-mid: #e8e8e8;
   --color-bg-light: #181818;
 
@@ -175,4 +181,10 @@ html.theme-transitioning * {
     color 320ms ease,
     border-color 320ms ease,
     box-shadow 320ms ease !important;
+}
+
+@layer components {
+  .empty-state {
+    @apply flex flex-col items-center justify-center-safe px-4 py-6 text-center;
+  }
 }

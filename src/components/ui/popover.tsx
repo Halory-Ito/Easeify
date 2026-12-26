@@ -27,7 +27,7 @@ function PopoverContent({
         align={align}
         sideOffset={sideOffset}
         className={cn(
-          "z-50 w-72 rounded-[var(--radius-overlay)] bg-bg-card-elevated p-2 text-text-base shadow-[var(--shadow-heavy)] ring-1 ring-border-dark/50 outline-none",
+          "z-50 w-72 rounded-[var(--radius-overlay)] bg-bg-overlay p-2 text-text-base shadow-[var(--shadow-heavy)] outline-none",
           className,
         )}
         {...props}

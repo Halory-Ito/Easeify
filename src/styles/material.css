@@ -1,0 +1,46 @@
+﻿/* Keep opaque palette values separate from the layers composited above wallpaper. */
+@theme inline {
+  --color-bg-panel: var(--material-panel, var(--color-bg-surface));
+  --color-bg-bar: var(--material-bar, var(--color-bg-base));
+  --color-bg-selected: var(--material-selected, var(--color-bg-interactive));
+  --color-bg-overlay: var(--material-overlay, var(--color-solid-elevated));
+}
+
+html:root:is([data-material="adaptive"], [data-material="translucent"], [data-material="glass"]) {
+  --material-tint: var(--color-text-base);
+  --material-panel: color-mix(in srgb, var(--color-bg-surface) 18%, transparent);
+  --material-bar: color-mix(in srgb, var(--color-bg-base) 30%, transparent);
+  --color-bg-interactive: color-mix(in srgb, var(--material-tint) 8%, transparent);
+  --color-bg-card-elevated: color-mix(in srgb, var(--material-tint) 13%, transparent);
+  --material-selected: color-mix(in srgb, var(--material-tint) 16%, transparent);
+  --material-overlay: color-mix(in srgb, var(--color-solid-elevated) 90%, transparent);
+}
+
+html[data-material="adaptive"],
+html[data-material="glass"] {
+  --material-bar-filter: blur(20px) saturate(1.45);
+  --material-overlay-filter: blur(18px) saturate(1.25);
+}
+
+html:root[data-material="glass"] {
+  --material-panel: color-mix(in srgb, var(--color-bg-surface) 24%, transparent);
+  --material-bar: color-mix(in srgb, var(--color-bg-base) 22%, transparent);
+  --material-overlay: color-mix(in srgb, var(--color-solid-elevated) 80%, transparent);
+  --material-control-filter: blur(12px) saturate(1.4);
+}
+
+@layer components {
+  .bg-bg-bar {
+    backdrop-filter: var(--material-bar-filter, none);
+  }
+  .bg-bg-overlay,
+  [data-sonner-toast] {
+    backdrop-filter: var(--material-overlay-filter, none);
+  }
+  :where(button, a, input, textarea, [role="group"], [role="radiogroup"], [role="tablist"]):is(
+    .bg-bg-interactive,
+    .bg-bg-selected
+  ) {
+    backdrop-filter: var(--material-control-filter, none);
+  }
+}

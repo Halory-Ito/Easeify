@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 export type ButtonVariant =
   | "brandPill"
   | "darkPill"
-  | "outlinedPill"
+  | "secondaryPill"
   | "lightPill"
   | "circularPlay"
   | "icon";
@@ -18,8 +18,8 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
     "rounded-[var(--radius-control)] bg-brand px-6 py-2.5 text-[0.875rem] font-bold uppercase tracking-[1.4px] text-on-brand transition-transform hover:scale-[1.03] active:scale-[0.98] disabled:opacity-50",
   darkPill:
     "rounded-[var(--radius-control)] bg-bg-interactive px-4 py-2 text-[0.875rem] font-bold text-text-base transition-colors hover:bg-bg-card-elevated disabled:opacity-50",
-  outlinedPill:
-    "rounded-[var(--radius-control)] border border-border-light bg-transparent px-4 py-1.5 text-[0.875rem] font-bold uppercase tracking-[1.4px] text-text-base transition-colors hover:border-text-base disabled:opacity-50",
+  secondaryPill:
+    "rounded-[var(--radius-control)] bg-bg-card-elevated px-4 py-1.5 text-[0.875rem] font-bold uppercase tracking-[1.4px] text-text-base transition-colors hover:bg-bg-interactive disabled:opacity-50",
   lightPill:
     "rounded-[var(--radius-control)] bg-bg-light px-6 py-2 text-[0.875rem] font-bold text-bg-surface transition-transform hover:scale-[1.03] disabled:opacity-50",
   circularPlay:
