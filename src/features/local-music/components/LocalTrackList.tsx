@@ -4,6 +4,7 @@ import type { MouseEvent, Ref } from "react";
 import { Button } from "@/components/ui/Button";
 import { AlbumLink, ArtistLinks } from "@/features/catalog/components/CatalogLinks";
 import { TrackCover } from "@/features/local-music/components/TrackCover";
+import { trackDragProps } from "@/features/library/utils/track-drag";
 import type { Track } from "@/lib/db/db";
 import { cn, formatDuration } from "@/lib/utils";
 
@@ -31,7 +32,7 @@ export function LocalTrackList({
 }: LocalTrackListProps) {
   if (tracks.length === 0) {
     return (
-      <div className="flex flex-col items-center rounded-[var(--radius-surface)] bg-bg-interactive/50 p-10 text-center">
+      <div className="empty-state flex-1 overflow-y-auto">
         <p className="text-[1rem] font-bold text-text-base">尚未导入本地音乐</p>
         <p className="mt-1 text-[0.875rem] text-text-muted">
           前往设置页添加本地音乐文件夹，即可自动解析封面、歌词、艺术家与音质信息。
@@ -60,7 +61,7 @@ export function LocalTrackList({
       {/* Header Row */}
       <div
         className={cn(
-          "grid shrink-0 items-center gap-3 border-b border-border-dark/60 px-4 pb-2 text-[0.75rem] font-semibold uppercase tracking-[1.2px] text-text-muted",
+          "grid shrink-0 items-center gap-3 px-4 pb-2 text-[0.75rem] font-semibold uppercase tracking-[1.2px] text-text-muted",
           fillHeight && "overflow-y-hidden pr-5 [scrollbar-gutter:stable]",
           gridClass,
         )}
@@ -87,6 +88,7 @@ export function LocalTrackList({
           return (
             <div
               key={track.id}
+              {...trackDragProps(track)}
               onContextMenu={
                 onRowContextMenu ? (event) => onRowContextMenu(event, track, index) : undefined
               }

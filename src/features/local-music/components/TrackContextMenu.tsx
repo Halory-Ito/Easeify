@@ -1,9 +1,17 @@
+import { PickPlaylistDialog } from "@/features/library/components/PickPlaylistDialog";
+import {
+  getDownloadableNeteaseId,
+  openDownloadDialog,
+} from "@/features/netease/hooks/use-download-dialog";
 import { TrackMatchDialog } from "@/features/scraper/components/TrackMatchDialog";
 import {
+  ArrowUpRight,
   Disc3,
+  Download,
   FileText,
   FolderOpen,
   Heart,
+  ListPlus,
   Pause,
   Play,
   Sparkles,
@@ -47,6 +55,7 @@ export function TrackContextMenu({
   onClose,
 }: TrackContextMenuProps) {
   const [matching, setMatching] = useState<Track | null>(null);
+  const [pickingPlaylist, setPickingPlaylist] = useState<Track | null>(null);
   const items = useMemo<ContextMenuItem[]>(() => {
     if (!target) return [];
     const { track, index } = target;
@@ -68,17 +77,21 @@ export function TrackContextMenu({
         onSelect: () => onOpenLyrics(track, index),
       },
       {
-        id: "scrape-track",
-        label: "刮削歌词与封面",
-        icon: <Sparkles className="h-4 w-4" />,
-        onSelect: () => onScrapeTrack(track),
+        id: "add-to-playlist",
+        label: "添加到歌单",
+        icon: <ListPlus className="h-4 w-4" />,
+        onSelect: () => setPickingPlaylist(track),
       },
-      {
-        id: "match",
-        label: "歌曲资料与匹配",
-        icon: <FileText className="h-4 w-4" />,
-        onSelect: () => setMatching(track),
-      },
+      ...(getDownloadableNeteaseId(track)
+        ? [
+            {
+              id: "download-track",
+              label: "下载歌曲",
+              icon: <Download className="h-4 w-4" />,
+              onSelect: () => openDownloadDialog(track),
+            },
+          ]
+        : []),
       {
         id: "toggle-like",
         label: track.liked ? "取消喜欢" : "喜欢",
@@ -86,6 +99,37 @@ export function TrackContextMenu({
         onSelect: () => onToggleLike(track),
       },
     ];
+
+    if (track.source === "local") {
+      list.push(
+        {
+          id: "scrape-track",
+          label: "刮削歌词与封面",
+          icon: <Sparkles className="h-4 w-4" />,
+          dividerBefore: true,
+          onSelect: () => onScrapeTrack(track),
+        },
+        {
+          id: "match",
+          label: "歌曲资料与匹配",
+          icon: <FileText className="h-4 w-4" />,
+          onSelect: () => setMatching(track),
+        },
+      );
+    } else if (track.source === "netease") {
+      list.push({
+        id: "open-netease",
+        label: "在网易云音乐打开",
+        icon: <ArrowUpRight className="h-4 w-4" />,
+        dividerBefore: true,
+        onSelect: () =>
+          window.open(
+            `https://music.163.com/song?id=${track.sourceId}`,
+            "_blank",
+            "noopener,noreferrer",
+          ),
+      });
+    }
 
     if (hasArtist) {
       list.push({
@@ -156,6 +200,7 @@ export function TrackContextMenu({
         onClose={onClose}
       />
       {matching && <TrackMatchDialog track={matching} onClose={() => setMatching(null)} />}
+      <PickPlaylistDialog track={pickingPlaylist} onClose={() => setPickingPlaylist(null)} />
     </>
   );
 }
