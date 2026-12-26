@@ -43,9 +43,10 @@ jobs:
           node-version: "24"
           cache: true
 
-      - name: Run checks and tests
+      - name: Generate route tree, run checks and tests
         if: steps.version.outputs.should_release == 'true'
         run: |
+          vp run build:tauri
           vp check
           vp test
 
