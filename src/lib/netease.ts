@@ -1,20 +1,31 @@
+import type {
+  NeteaseAlbumDTO,
+  NeteaseArtistDTO,
+  NeteaseAudioLevel,
+  NeteaseHomeRecommendations,
+  NeteaseLyricsDTO,
+  NeteaseMusicCloudPage,
+  NeteasePlaylistDTO,
+  NeteaseTrackDTO,
+  NeteaseTrackQualityOption,
+  NeteaseTrackUrlResult,
+  NeteaseUserPlaylistItem,
+  NeteaseUserPlaylistsPage,
+} from "@/lib/netease-core/types";
+import { NETEASE_AUDIO_LEVELS } from "@/lib/netease-core/types";
+import { assertServerPayload, isRecord } from "@/lib/server-fn-guard";
 import {
   downloadNeteaseTrackFn,
+  getHomeRecommendationsFn,
+  getMusicCloudFn,
   getNeteaseAlbumTracksFn,
   getNeteaseArtistTopSongsFn,
   getNeteaseLyricsFn,
   getNeteasePlaylistFn,
   getNeteaseTrackQualitiesFn,
   getNeteaseTrackUrlFn,
-  NETEASE_AUDIO_LEVELS,
-  type NeteaseAlbumDTO,
-  type NeteaseArtistDTO,
-  type NeteaseAudioLevel,
-  type NeteaseLyricsDTO,
-  type NeteasePlaylistDTO,
-  type NeteaseTrackDTO,
-  type NeteaseTrackQualityOption,
-  type NeteaseTrackUrlResult,
+  getUserPlaylistsFn,
+  reportListeningFn,
   searchNeteaseAlbumsFn,
   searchNeteaseArtistsFn,
   searchNeteaseFn,
@@ -25,11 +36,15 @@ export type {
   NeteaseAlbumDTO,
   NeteaseArtistDTO,
   NeteaseAudioLevel,
+  NeteaseHomeRecommendations,
   NeteaseLyricsDTO,
+  NeteaseMusicCloudPage,
   NeteasePlaylistDTO,
   NeteaseTrackDTO,
   NeteaseTrackQualityOption,
   NeteaseTrackUrlResult,
+  NeteaseUserPlaylistItem,
+  NeteaseUserPlaylistsPage,
 };
 
 export interface NeteaseTransport {
@@ -70,47 +85,88 @@ export interface NeteaseTransport {
     options?: { level?: NeteaseAudioLevel; cookie?: string; signal?: AbortSignal },
   ): Promise<Response>;
   getPlaylist(playlistId: string, cookie?: string): Promise<NeteasePlaylistDTO | null>;
+  getUserPlaylists(params: {
+    cookie: string;
+    offset: number;
+  }): Promise<NeteaseUserPlaylistsPage | null>;
+  getMusicCloud(params: { cookie: string; offset: number }): Promise<NeteaseMusicCloudPage | null>;
+  getHomeRecommendations(cookie: string): Promise<NeteaseHomeRecommendations | null>;
+  reportListening(params: { id: string; time: number; cookie: string }): Promise<boolean>;
 }
 
 /**
- * Default Web transport using TanStack Start Server Functions.
- * When packaging with Tauri v2, swap this transport to `@tauri-apps/plugin-http`
- * without changing any feature or UI code.
+ * Unified transport using TanStack Start Server Functions.
+ * In packaged Tauri builds, `src/start.ts` automatically routes `/_serverFn/*`
+ * requests to the bundled local Node.js server sidecar.
  */
-const webNeteaseTransport: NeteaseTransport = {
-  searchTracks: ({ keyword, limit = 20, offset = 0, cookie }) =>
-    searchNeteaseFn({ data: { keyword, limit, offset, cookie: cookie || undefined } }),
-  searchArtists: ({ keyword, limit = 20, offset = 0, cookie }) =>
-    searchNeteaseArtistsFn({ data: { keyword, limit, offset, cookie: cookie || undefined } }),
-  searchAlbums: ({ keyword, limit = 20, offset = 0, cookie }) =>
-    searchNeteaseAlbumsFn({ data: { keyword, limit, offset, cookie: cookie || undefined } }),
-  getArtistTopSongs: (artistId, options) =>
-    getNeteaseArtistTopSongsFn({ data: { artistId, cookie: options?.cookie || undefined } }),
-  getAlbumTracks: (albumId, options) =>
-    getNeteaseAlbumTracksFn({ data: { albumId, cookie: options?.cookie || undefined } }),
-  getTrackUrl: (trackId, options) =>
-    getNeteaseTrackUrlFn({
-      data: {
-        trackId,
-        level: options?.level ?? "exhigh",
-        cookie: options?.cookie || undefined,
-      },
-    }),
-  getLyrics: (trackId, options) =>
-    getNeteaseLyricsFn({
-      data: {
-        trackId,
-        cookie: options?.cookie || undefined,
-      },
-    }),
-  getTrackQualities: (trackId, options) =>
-    getNeteaseTrackQualitiesFn({
-      data: {
-        download: options?.download,
-        trackId,
-        cookie: options?.cookie || undefined,
-      },
-    }),
+const serverFnNeteaseTransport: NeteaseTransport = {
+  searchTracks: async ({ keyword, limit = 20, offset = 0, cookie }) =>
+    assertServerPayload(
+      await searchNeteaseFn({ data: { keyword, limit, offset, cookie: cookie || undefined } }),
+      (v): v is { tracks: NeteaseTrackDTO[]; total: number } =>
+        isRecord(v) && Array.isArray(v.tracks) && typeof v.total === "number",
+    ),
+  searchArtists: async ({ keyword, limit = 20, offset = 0, cookie }) =>
+    assertServerPayload(
+      await searchNeteaseArtistsFn({
+        data: { keyword, limit, offset, cookie: cookie || undefined },
+      }),
+      (v): v is { artists: NeteaseArtistDTO[]; total: number } =>
+        isRecord(v) && Array.isArray(v.artists) && typeof v.total === "number",
+    ),
+  searchAlbums: async ({ keyword, limit = 20, offset = 0, cookie }) =>
+    assertServerPayload(
+      await searchNeteaseAlbumsFn({
+        data: { keyword, limit, offset, cookie: cookie || undefined },
+      }),
+      (v): v is { albums: NeteaseAlbumDTO[]; total: number } =>
+        isRecord(v) && Array.isArray(v.albums) && typeof v.total === "number",
+    ),
+  getArtistTopSongs: async (artistId, options) =>
+    assertServerPayload(
+      await getNeteaseArtistTopSongsFn({
+        data: { artistId, cookie: options?.cookie || undefined },
+      }),
+      (v): v is NeteaseTrackDTO[] => Array.isArray(v),
+    ),
+  getAlbumTracks: async (albumId, options) =>
+    assertServerPayload(
+      await getNeteaseAlbumTracksFn({ data: { albumId, cookie: options?.cookie || undefined } }),
+      (v): v is { album: NeteaseAlbumDTO | null; tracks: NeteaseTrackDTO[] } =>
+        isRecord(v) && Array.isArray(v.tracks),
+    ),
+  getTrackUrl: async (trackId, options) =>
+    assertServerPayload(
+      await getNeteaseTrackUrlFn({
+        data: {
+          trackId,
+          level: options?.level ?? "exhigh",
+          cookie: options?.cookie || undefined,
+        },
+      }),
+      (v): v is NeteaseTrackUrlResult => isRecord(v) && "url" in v,
+    ),
+  getLyrics: async (trackId, options) =>
+    assertServerPayload(
+      await getNeteaseLyricsFn({
+        data: {
+          trackId,
+          cookie: options?.cookie || undefined,
+        },
+      }),
+      (v): v is NeteaseLyricsDTO | null => v === null || (isRecord(v) && typeof v.lrc === "string"),
+    ),
+  getTrackQualities: async (trackId, options) =>
+    assertServerPayload(
+      await getNeteaseTrackQualitiesFn({
+        data: {
+          download: options?.download,
+          trackId,
+          cookie: options?.cookie || undefined,
+        },
+      }),
+      (v): v is NeteaseTrackQualityOption[] => Array.isArray(v),
+    ),
   downloadTrack: (trackId, options) =>
     downloadNeteaseTrackFn({
       data: {
@@ -120,7 +176,32 @@ const webNeteaseTransport: NeteaseTransport = {
       },
       signal: options?.signal,
     }),
-  getPlaylist: (playlistId, cookie) => getNeteasePlaylistFn({ data: { playlistId, cookie } }),
+  getPlaylist: async (playlistId, cookie) =>
+    assertServerPayload(
+      await getNeteasePlaylistFn({ data: { playlistId, cookie } }),
+      (v): v is NeteasePlaylistDTO | null =>
+        v === null || (isRecord(v) && typeof v.id === "string" && Array.isArray(v.tracks)),
+    ),
+  getUserPlaylists: async ({ cookie, offset }) =>
+    assertServerPayload(
+      await getUserPlaylistsFn({ data: { cookie, offset } }),
+      (v): v is NeteaseUserPlaylistsPage | null =>
+        v === null || (isRecord(v) && Array.isArray(v.items)),
+    ),
+  getMusicCloud: async ({ cookie, offset }) =>
+    assertServerPayload(
+      await getMusicCloudFn({ data: { cookie, offset } }),
+      (v): v is NeteaseMusicCloudPage | null =>
+        v === null || (isRecord(v) && Array.isArray(v.tracks)),
+    ),
+  getHomeRecommendations: async (cookie) =>
+    assertServerPayload(
+      await getHomeRecommendationsFn({ data: { cookie } }),
+      (v): v is NeteaseHomeRecommendations | null =>
+        v === null || (isRecord(v) && ("radar" in v || "daily" in v)),
+    ),
+  reportListening: async ({ id, time, cookie }) =>
+    Boolean(await reportListeningFn({ data: { id, time, cookie } })),
 };
 
-export const neteaseClient: NeteaseTransport = webNeteaseTransport;
+export const neteaseClient: NeteaseTransport = serverFnNeteaseTransport;

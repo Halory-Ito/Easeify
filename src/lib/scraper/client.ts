@@ -9,6 +9,7 @@ import type {
   ScraperRequestOptions,
   TrackScrapeQuery,
 } from "@/lib/scraper/types";
+import { assertServerPayload, isRecord } from "@/lib/server-fn-guard";
 import {
   fetchScraperImageFn,
   listScraperProvidersFn,
@@ -49,40 +50,60 @@ export interface ScraperTransport {
 }
 
 const serverFnScraperTransport: ScraperTransport = {
-  listProviders: () => listScraperProvidersFn(),
-  searchTracks: (query, options) =>
-    searchScrapedTracksFn({
-      data: {
-        ...query,
-        provider: options?.provider,
-        cookie: options?.cookie,
-      },
-    }),
-  scrapeTrackMetadata: (query, options) =>
-    scrapeTrackMetadataFn({
-      data: {
-        ...query,
-        provider: options?.provider,
-        cookie: options?.cookie,
-      },
-    }),
-  scrapeArtist: (query, options) =>
-    scrapeArtistProfileFn({
-      data: {
-        ...query,
-        provider: options?.provider,
-        cookie: options?.cookie,
-      },
-    }),
-  scrapeAlbum: (query, options) =>
-    scrapeAlbumProfileFn({
-      data: {
-        ...query,
-        provider: options?.provider,
-        cookie: options?.cookie,
-      },
-    }),
-  fetchImage: (url) => fetchScraperImageFn({ data: { url } }),
+  listProviders: async () =>
+    assertServerPayload(await listScraperProvidersFn(), (v): v is ScraperProviderMeta[] =>
+      Array.isArray(v),
+    ),
+  searchTracks: async (query, options) =>
+    assertServerPayload(
+      await searchScrapedTracksFn({
+        data: {
+          ...query,
+          provider: options?.provider,
+          cookie: options?.cookie,
+        },
+      }),
+      (v): v is ScrapedTrackMatch[] => Array.isArray(v),
+    ),
+  scrapeTrackMetadata: async (query, options) =>
+    assertServerPayload(
+      await scrapeTrackMetadataFn({
+        data: {
+          ...query,
+          provider: options?.provider,
+          cookie: options?.cookie,
+        },
+      }),
+      (v): v is ScrapedTrackMetadata | null => v === null || isRecord(v),
+    ),
+  scrapeArtist: async (query, options) =>
+    assertServerPayload(
+      await scrapeArtistProfileFn({
+        data: {
+          ...query,
+          provider: options?.provider,
+          cookie: options?.cookie,
+        },
+      }),
+      (v): v is ScrapedArtistProfile | null => v === null || isRecord(v),
+    ),
+  scrapeAlbum: async (query, options) =>
+    assertServerPayload(
+      await scrapeAlbumProfileFn({
+        data: {
+          ...query,
+          provider: options?.provider,
+          cookie: options?.cookie,
+        },
+      }),
+      (v): v is ScrapedAlbumProfile | null => v === null || isRecord(v),
+    ),
+  fetchImage: async (url) =>
+    assertServerPayload(
+      await fetchScraperImageFn({ data: { url } }),
+      (v): v is ScrapedImagePayload | null =>
+        v === null || (isRecord(v) && typeof v.base64 === "string"),
+    ),
 };
 
 export const scraperClient: ScraperTransport = serverFnScraperTransport;

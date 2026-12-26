@@ -1,9 +1,9 @@
 import { useInfiniteQuery, useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { getMusicCloudFn } from "@/server/netease";
-import { getFreshnessPolicy } from "@/lib/query-freshness";
-import { getEaseifyDb } from "@/lib/db/db";
 import { useNeteaseSession } from "@/features/netease/hooks/use-home-recommendations";
+import { getEaseifyDb } from "@/lib/db/db";
+import { neteaseClient } from "@/lib/netease";
+import { getFreshnessPolicy } from "@/lib/query-freshness";
 import { appendImportedTracks } from "./append-imported-tracks";
 
 export function useMusicCloud(enabled: boolean, close: () => void) {
@@ -13,7 +13,7 @@ export function useMusicCloud(enabled: boolean, close: () => void) {
     enabled: enabled && ready && !!cookie,
     initialPageParam: 0,
     queryFn: async ({ pageParam }) => {
-      const page = await getMusicCloudFn({ data: { cookie, offset: pageParam } });
+      const page = await neteaseClient.getMusicCloud({ cookie, offset: pageParam });
       if (!page) throw new Error("请更新网易云登录信息");
       return page;
     },

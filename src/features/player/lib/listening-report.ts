@@ -4,7 +4,7 @@ import {
   getActiveNeteaseCookie,
   readScraperSettings,
 } from "@/features/scraper/hooks/use-scraper-settings";
-import { reportListeningFn } from "@/server/netease";
+import { neteaseClient } from "@/lib/netease";
 
 export function beginReport(track: Track) {
   const id =
@@ -24,7 +24,7 @@ export function beginReport(track: Track) {
       if (!current.reportListening || currentCookie !== initialCookie) return;
       const value = currentCookie.match(/(?:^|;\s*)MUSIC_U=([^;]+)/)?.[1] ?? currentCookie;
       const cookie = "MUSIC_U=" + value;
-      const ok = await reportListeningFn({ data: { id, time, cookie } }).catch(() => false);
+      const ok = await neteaseClient.reportListening({ id, time, cookie }).catch(() => false);
       if (!ok)
         toast.error("网易云听歌记录同步失败，请检查网络或登录状态", { id: "listening-report" });
     };

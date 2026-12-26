@@ -1,7 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import { neteaseClient, type NeteaseAudioLevel } from "@/lib/netease";
 import { getFreshnessPolicy } from "@/lib/query-freshness";
-import { getHomeRecommendationsFn } from "@/server/netease";
 
 export const neteaseKeys = {
   all: ["netease"] as const,
@@ -38,7 +37,7 @@ export function homeRecommendationsQueryOptions(session: Session) {
   return queryOptions({
     queryKey: [...neteaseKeys.all, "home", session.sessionId],
     enabled: Boolean(session.cookie) && session.sessionId !== null,
-    queryFn: () => getHomeRecommendationsFn({ data: { cookie: session.cookie } }),
+    queryFn: () => neteaseClient.getHomeRecommendations(session.cookie),
     ...getFreshnessPolicy("SHORT"),
     retry: false,
   });

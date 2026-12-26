@@ -1,6 +1,7 @@
 import { LoadingIndicator } from "@/components/ui/LoadingIndicator";
 import { CalendarDays, Check, ListMusic, Radio } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { SERVER_UNAVAILABLE_MESSAGE } from "@/lib/server-fn-guard";
 import { useUserPlaylists } from "../hooks/use-user-playlists";
 import { useLibrarySession } from "../hooks/use-library-session";
 import { DAILY_RECOMMEND_SOURCE, PRIVATE_RADAR_PLAYLIST_ID } from "../utils/playlist-id";
@@ -103,7 +104,8 @@ export function UserPlaylistPicker({ value, disabled, onSelect }: Props) {
       )}
       {query.isError && (
         <p role="alert" className="text-sm text-negative">
-          {query.error.message.includes("登录信息")
+          {query.error.message.includes("登录信息") ||
+          query.error.message === SERVER_UNAVAILABLE_MESSAGE
             ? query.error.message
             : "加载失败，请检查网络或网易云登录状态"}
         </p>
