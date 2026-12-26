@@ -166,6 +166,7 @@ jobs:
       - name: Create tag and publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
           RELEASE_TAG: ${{ needs.check-version.outputs.tag }}
           RELEASE_SHA: ${{ github.sha }}
           IS_PRERELEASE: ${{ needs.check-version.outputs.is_prerelease }}
@@ -181,6 +182,7 @@ jobs:
 
           args=(
             release create "$RELEASE_TAG"
+            --repo "$GITHUB_REPOSITORY"
             --target "$RELEASE_SHA"
             --title "$RELEASE_TAG"
             --notes-file release-notes.md
