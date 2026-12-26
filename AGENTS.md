@@ -47,6 +47,7 @@ release. Add a tool name to select part of the graph. For example, run
 - `src/components/ui/`：shadcn/ui 基础组件，非必要不直接魔改。
 - `src/components/`：跨业务复用的通用 UI 组件。
 - `src/lib/`：纯工具函数、客户端请求封装、通用格式化逻辑。
+- `test/`：测试目录，对于测试的组件文件结构需要保持和`src`一致，例如有`src/components/xxx.tsx`，就需要有`test/components/xxx.test.ts`
 
 ## 数据层规范（Dexie.js / IndexedDB）
 
@@ -126,7 +127,9 @@ release. Add a tool name to select part of the graph. For example, run
 - **优先使用 `vp` 命令而非直接绕过工具链**（如用 `vp check` 代替零散的 Lint/格式化命令，用 `vp add`/`vp install` 管理依赖）。
 - **不要擅自新增重复的 Lint / 格式化配置文件或额外引入同类工具包**，优先沿用项目现有的 `vp` 统一配置。
 - **禁止使用原生组件**
-- **禁止使用跳转链接的悬停时的下划线壮士**
+- **禁止使用跳转链接的悬停时的下划线装饰**
+- **禁止使用纯文字的loading动画**，并且全局的loading效果要统一
+- **尽量不要自行封装函数库，如果安装的依赖中已经提供了解决方案，则优先使用这些**
 
 ## 工作流偏好
 
