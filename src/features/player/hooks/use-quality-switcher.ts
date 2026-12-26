@@ -40,8 +40,9 @@ function fallbackOnlineBadge(level: NeteaseAudioLevel): { label: string; tier: A
   return meta ? { label: meta.badge, tier: meta.tier } : { label: "HQ", tier: "hq" };
 }
 
-export function useQualitySwitcher() {
+export function useQualitySwitcher(open = false) {
   const currentTrack = usePlayerStore(selectCurrentTrack);
+  const isPlaying = usePlayerStore((s) => s.isPlaying);
   const activeQuality = usePlayerStore((s) => s.activeQuality);
   const activeOnlineLevel = usePlayerStore((s) => s.activeOnlineLevel);
   const replaceCurrentTrack = usePlayerStore((s) => s.replaceCurrentTrack);
@@ -66,7 +67,12 @@ export function useQualitySwitcher() {
     return currentTrack.sourceId;
   }, [currentTrack]);
 
-  const qualitiesQuery = useQuery(qualityOptionsFor(onlineMatchId ?? "", session));
+  const shouldProbeQualities = Boolean(open || isPlaying);
+  const baseQualityOptions = qualityOptionsFor(onlineMatchId ?? "", session);
+  const qualitiesQuery = useQuery({
+    ...baseQualityOptions,
+    enabled: Boolean(shouldProbeQualities && baseQualityOptions.enabled),
+  });
 
   const onlineOptions = useMemo<OnlineQualityOption[]>(() => {
     if (!onlineMatchId) return [];
@@ -78,9 +84,19 @@ export function useQualitySwitcher() {
         playable: item.playable,
       }));
     }
-    if (qualitiesQuery.isPending) return [];
-    return [...DEFAULT_ONLINE_QUALITY_CHOICES];
-  }, [onlineMatchId, qualitiesQuery.data, qualitiesQuery.isPending]);
+    if (qualitiesQuery.isPending || qualitiesQuery.isFetching) return [];
+    return DEFAULT_ONLINE_QUALITY_CHOICES.map((item) => ({
+      ...item,
+      playable: currentTrack?.source === "netease" && activeOnlineLevel === item.level,
+    }));
+  }, [
+    onlineMatchId,
+    qualitiesQuery.data,
+    qualitiesQuery.isPending,
+    qualitiesQuery.isFetching,
+    currentTrack?.source,
+    activeOnlineLevel,
+  ]);
 
   const effectiveOnlineLevel = useMemo<NeteaseAudioLevel | null>(() => {
     if (currentTrack?.source !== "netease") return null;
@@ -161,7 +177,11 @@ export function useQualitySwitcher() {
     localVariants,
     onlineMatchId,
     onlineOptions,
-    onlineQualitiesLoading: Boolean(onlineMatchId && qualitiesQuery.isPending),
+    onlineQualitiesLoading: Boolean(
+      onlineMatchId &&
+      shouldProbeQualities &&
+      (qualitiesQuery.isPending || qualitiesQuery.isFetching),
+    ),
     effectiveOnlineLevel,
     canSwitch,
     selectLocalVariant,

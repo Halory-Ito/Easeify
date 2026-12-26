@@ -391,6 +391,80 @@ export async function resolveNeteaseTrackUrl(
   return { url: null };
 }
 
+async function probeStrictTrackUrl(
+  api: NeteaseOnlineApi,
+  params: { trackId: string; level: NeteaseAudioLevel; cookie?: string },
+): Promise<NeteaseTrackUrlResult | null> {
+  const cookie = await resolveNeteaseCookie(api, params.cookie);
+  const cryptos = cookie ? (["eapi", "weapi"] as const) : (["weapi", "eapi"] as const);
+
+  for (const crypto of cryptos) {
+    try {
+      const res = await api.song_url_v1({
+        id: params.trackId,
+        level: params.level,
+        cookie,
+        crypto,
+      });
+      const list = Array.isArray(res.body?.data) ? res.body.data : [];
+      const parsed = parseTrackUrlItem(list[0]);
+      if (parsed) return parsed;
+    } catch {
+      // Try next encryption mode.
+    }
+  }
+
+  return null;
+}
+
+function matchesRequestedLevel(
+  result: NeteaseTrackUrlResult | null,
+  requestedLevel: NeteaseAudioLevel,
+): boolean {
+  if (!result?.url) return false;
+  if (normalizeNeteaseAudioLevel(result.level) !== requestedLevel) return false;
+  if ((requestedLevel === "hires" || requestedLevel === "lossless") && result.format !== "FLAC") {
+    return false;
+  }
+  return true;
+}
+
+export async function scanPlaybackQualities(
+  api: NeteaseOnlineApi,
+  params: { trackId: string; cookie?: string },
+): Promise<NeteaseTrackQualityOption[]> {
+  const options = await fetchNeteaseTrackQualities(api, params);
+  const probeStates: Array<{ option: NeteaseTrackQualityOption; full: boolean; trial: boolean }> =
+    [];
+
+  // Check metadata only. Never expose or cache the signed URLs in the list.
+  for (const option of options) {
+    if (!option.playable) {
+      probeStates.push({ option, full: false, trial: false });
+      continue;
+    }
+
+    const result = await probeStrictTrackUrl(api, {
+      trackId: params.trackId,
+      cookie: params.cookie,
+      level: option.level,
+    });
+    const matched = matchesRequestedLevel(result, option.level);
+    probeStates.push({
+      option,
+      full: matched && !result?.isTrial,
+      trial: matched && Boolean(result?.isTrial),
+    });
+  }
+
+  const hasFullStream = probeStates.some((state) => state.full);
+  for (const state of probeStates) {
+    state.option.playable = hasFullStream ? state.full : state.trial;
+  }
+
+  return options;
+}
+
 export async function scanDownloadQualities(
   api: NeteaseOnlineApi,
   params: { trackId: string; cookie?: string },

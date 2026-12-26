@@ -36,7 +36,7 @@ export function QualitySwitcher() {
     canSwitch,
     selectLocalVariant,
     selectOnlineLevel,
-  } = useQualitySwitcher();
+  } = useQualitySwitcher(open);
 
   if (!currentTrack || !badge) return null;
 
@@ -143,6 +143,8 @@ export function QualitySwitcher() {
           {onlineMatchId ? (
             onlineQualitiesLoading ? (
               <div className="space-y-1 p-1">
+                <div className="h-8 animate-pulse rounded-[var(--radius-control)] bg-bg-interactive" />
+                <div className="h-8 animate-pulse rounded-[var(--radius-control)] bg-bg-interactive" />
                 <div className="h-8 animate-pulse rounded-[var(--radius-control)] bg-bg-interactive" />
                 <div className="h-8 animate-pulse rounded-[var(--radius-control)] bg-bg-interactive" />
               </div>

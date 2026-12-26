@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import { neteaseClient, type NeteaseAudioLevel } from "@/lib/netease";
 import { getFreshnessPolicy } from "@/lib/query-freshness";
+import { getHomeRecommendationsFn } from "@/server/netease";
 
 export const neteaseKeys = {
   all: ["netease"] as const,
@@ -33,6 +34,15 @@ export function neteasePlaylistQueryOptions(playlistId: string, session?: Sessio
 }
 
 type Session = { cookie: string; sessionId: number | null };
+export function homeRecommendationsQueryOptions(session: Session) {
+  return queryOptions({
+    queryKey: [...neteaseKeys.all, "home", session.sessionId],
+    enabled: Boolean(session.cookie) && session.sessionId !== null,
+    queryFn: () => getHomeRecommendationsFn({ data: { cookie: session.cookie } }),
+    ...getFreshnessPolicy("SHORT"),
+    retry: false,
+  });
+}
 export function playbackOptions(id: string, level: NeteaseAudioLevel, session: Session) {
   return queryOptions({
     queryKey: [...neteaseKeys.all, "playback", id, level, session.sessionId],
@@ -47,6 +57,7 @@ export function qualityOptionsFor(id: string, session: Session) {
     enabled: !!id && session.sessionId !== null,
     queryFn: () => neteaseClient.getTrackQualities(id, { cookie: session.cookie || undefined }),
     ...getFreshnessPolicy("STANDARD"),
+    refetchOnWindowFocus: false,
     retry: false,
   });
 }

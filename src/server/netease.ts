@@ -196,12 +196,12 @@ export const getNeteaseTrackQualitiesFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => qualitiesInputSchema.parse(input))
   .handler(async ({ data }): Promise<NeteaseTrackQualityOption[]> => {
     try {
-      const [api, { fetchNeteaseTrackQualities, scanDownloadQualities }] = await Promise.all([
+      const [api, { scanDownloadQualities, scanPlaybackQualities }] = await Promise.all([
         loadNeteaseApi(),
         import("./netease-online"),
       ]);
       if (data.download) return await scanDownloadQualities(api, data);
-      return await fetchNeteaseTrackQualities(api, data);
+      return await scanPlaybackQualities(api, data);
     } catch {
       return [];
     }
