@@ -14,6 +14,7 @@
       {
         "title": "Easeify",
         "width": 1200,
+        "dragDropEnabled": false,
         "height": 800,
         "minWidth": 900,
         "minHeight": 620,
