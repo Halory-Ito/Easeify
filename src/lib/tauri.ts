@@ -88,6 +88,51 @@ export async function setNativeWindowDecorations(enabled: boolean): Promise<void
   await getCurrentWindow().setDecorations(enabled);
 }
 
+export async function pickNativeSavePath(
+  defaultFileName: string,
+  extension: string,
+): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  const { save } = await import("@tauri-apps/plugin-dialog");
+  const selected = await save({
+    title: "保存歌曲文件",
+    defaultPath: defaultFileName,
+    filters: [
+      {
+        name: `${extension.toUpperCase()} 音频`,
+        extensions: [extension],
+      },
+    ],
+  });
+  return typeof selected === "string" && selected.trim() ? selected : null;
+}
+
+export interface TauriSavedFileResult {
+  path: string;
+  size: number;
+  lastModifiedMs: number;
+}
+
+export async function saveFileInNativeFolder(params: {
+  dirPath: string;
+  subDir?: string;
+  fileName: string;
+  bytes: Uint8Array;
+}): Promise<TauriSavedFileResult> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<TauriSavedFileResult>("save_file_in_folder", {
+    dirPath: params.dirPath,
+    subDir: params.subDir ?? null,
+    fileName: params.fileName,
+    bytes: Array.from(params.bytes),
+  });
+}
+
+export async function writeNativeFileBytes(filePath: string, bytes: Uint8Array): Promise<void> {
+  const { writeFile } = await import("@tauri-apps/plugin-fs");
+  await writeFile(filePath, bytes);
+}
+
 export async function subscribeNativeWindowResize(
   onResize: (maximized: boolean) => void,
 ): Promise<() => void> {

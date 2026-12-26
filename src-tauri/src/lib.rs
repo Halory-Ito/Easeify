@@ -136,6 +136,72 @@ async fn list_system_fonts() -> Result<Vec<String>, String> {
     Ok(fonts)
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SavedFileResult {
+    path: String,
+    size: u64,
+    last_modified_ms: u64,
+}
+
+fn is_safe_single_segment(name: &str) -> bool {
+    let trimmed = name.trim();
+    !trimmed.is_empty()
+        && trimmed != "."
+        && trimmed != ".."
+        && !trimmed.contains('/')
+        && !trimmed.contains('\\')
+}
+
+#[tauri::command]
+async fn save_file_in_folder(
+    dir_path: String,
+    sub_dir: Option<String>,
+    file_name: String,
+    bytes: Vec<u8>,
+) -> Result<SavedFileResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if !is_safe_single_segment(&file_name) {
+            return Err("文件名不合法".to_string());
+        }
+        let root = Path::new(&dir_path);
+        if !root.exists() || !root.is_dir() {
+            return Err("目标目录不存在或无法访问".to_string());
+        }
+
+        let target_dir = if let Some(sub) = sub_dir.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            if !is_safe_single_segment(sub) {
+                return Err("专辑文件夹名称不合法".to_string());
+            }
+            let nested = root.join(sub);
+            fs::create_dir_all(&nested).map_err(|err| format!("创建专辑目录失败: {err}"))?;
+            nested
+        } else {
+            root.to_path_buf()
+        };
+
+        let full_path = target_dir.join(file_name.trim());
+        fs::write(&full_path, &bytes).map_err(|err| format!("写入文件失败: {err}"))?;
+
+        let metadata = fs::metadata(&full_path).ok();
+        let last_modified_ms = metadata
+            .as_ref()
+            .and_then(|m| m.modified().ok())
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+        let size = metadata.map(|m| m.len()).unwrap_or(bytes.len() as u64);
+
+        Ok(SavedFileResult {
+            path: full_path.to_string_lossy().to_string(),
+            size,
+            last_modified_ms,
+        })
+    })
+    .await
+    .map_err(|err| format!("保存文件任务失败: {err}"))?
+}
+
 #[tauri::command]
 async fn reveal_in_folder(file_path: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -186,6 +252,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             scan_music_folder,
             read_local_file_bytes,
+            save_file_in_folder,
             list_system_fonts,
             reveal_in_folder
         ])
