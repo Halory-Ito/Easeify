@@ -1,0 +1,95 @@
+@layer components {
+  .folder-tag {
+    @apply inline-flex;
+  }
+  .media-actions {
+    @apply top-3 right-3;
+  }
+  .media-grid {
+    @apply grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5;
+  }
+  .media-card {
+    @apply relative flex h-full min-w-0 flex-col gap-3 rounded-[var(--radius-surface)] bg-solid-interactive p-3.5 transition-colors;
+  }
+  .media-card:hover {
+    @apply bg-solid-elevated shadow-[var(--shadow-medium)];
+  }
+  .media-art {
+    @apply relative aspect-square w-full shrink-0;
+  }
+  .media-caption {
+    @apply min-w-0;
+  }
+  [data-card-style="borderless"] .media-card {
+    @apply bg-transparent p-0 shadow-none;
+  }
+  [data-card-style="borderless"] .media-card:hover .media-art {
+    @apply brightness-110;
+  }
+  [data-card-style="glass"] .media-card {
+    --glass-light: var(--color-text-bright);
+    --glass-shade: var(--color-bg-base);
+    @apply bg-solid-elevated/16 backdrop-blur-[18px] backdrop-saturate-[1.7];
+    background-image: linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--glass-light) 18%, transparent),
+      color-mix(in srgb, var(--glass-light) 5%, transparent) 45%,
+      transparent 74%,
+      color-mix(in srgb, var(--glass-light) 7%, transparent)
+    );
+    box-shadow: 0 8px 24px color-mix(in srgb, var(--glass-shade) 18%, transparent);
+  }
+  html[data-theme="light"] [data-card-style="glass"] .media-card {
+    --glass-light: var(--color-bg-surface);
+    --glass-shade: var(--color-text-muted);
+  }
+  [data-card-style="glass"] .media-card:hover {
+    @apply bg-solid-elevated/25;
+  }
+  [data-card-style="glass"] .media-preview {
+    background-image:
+      radial-gradient(ellipse at 22% 28%, var(--color-brand), transparent 48%),
+      radial-gradient(
+        ellipse at 85% 85%,
+        color-mix(in srgb, var(--color-brand) 50%, transparent),
+        transparent 46%
+      ),
+      linear-gradient(125deg, var(--color-bg-surface) 48%, var(--color-solid-elevated) 48%);
+  }
+  :is([data-card-style="cover"], [data-card-style="overlay"]) .media-card {
+    @apply rounded-[var(--radius-media)] bg-transparent p-0 shadow-none;
+  }
+  :is([data-card-style="cover"], [data-card-style="overlay"]) .media-caption {
+    @apply absolute inset-x-[10%] bottom-2 rounded-[var(--radius-control)] bg-bg-overlay/75 px-3.5 py-1.5 text-center shadow-[var(--shadow-medium)] backdrop-blur-md backdrop-saturate-150;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    [data-card-style="cover"] .media-caption {
+      @apply opacity-0 motion-safe:transition-opacity;
+    }
+    [data-card-style="cover"] .group:hover .media-caption,
+    [data-card-style="cover"] .media-card:hover .media-caption,
+    [data-card-style="cover"] :focus-visible > .media-card .media-caption {
+      @apply opacity-100;
+    }
+  }
+  [data-card-style="horizontal"] .media-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  }
+  [data-card-style="horizontal"] .media-card {
+    @apply flex-row items-center p-2.5;
+  }
+  [data-card-style="horizontal"] .media-art {
+    @apply w-16;
+  }
+  [data-card-style="horizontal"] .media-actions {
+    @apply top-1/2 right-2 -translate-y-1/2;
+  }
+  [data-card-style="horizontal"] .media-actions + a .media-card {
+    @apply pr-18;
+  }
+  [data-card-style="horizontal"] .folder-tag,
+  [data-card-style="overlay"] .folder-tag,
+  [data-card-style="cover"] .folder-tag {
+    @apply hidden;
+  }
+}
