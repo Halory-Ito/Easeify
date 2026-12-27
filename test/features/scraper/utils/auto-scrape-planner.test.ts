@@ -89,3 +89,14 @@ describe("planAutoScrapeTargets", () => {
     expect(plan.albums).toEqual([]);
   });
 });
+
+it("includes imported cloud tracks with a cover but missing lyrics", () => {
+  const cloud = makeTrack({
+    id: "netease:42",
+    source: "netease",
+    sourceId: "42",
+    coverUrl: "https://example.com/cover.jpg",
+  });
+  const plan = planAutoScrapeTargets([cloud, cloud], new Set(), new Set());
+  expect(plan.tracks).toEqual([cloud]);
+});

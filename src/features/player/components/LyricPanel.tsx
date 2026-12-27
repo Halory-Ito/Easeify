@@ -8,7 +8,10 @@ import { useOnlineLyricsSync } from "@/features/netease/hooks/use-online-lyrics"
 import { findActiveLyricIndex } from "@/features/local-music/utils/lrc-parser";
 import { audioEngine } from "@/features/player/lib/audio-engine";
 import { selectCurrentTrack, usePlayerStore } from "@/features/player/stores/player-store";
-import { useScrapeTrackMutation } from "@/features/scraper/hooks/use-metadata-scraper";
+import {
+  useCanScrapeTrack,
+  useScrapeTrackMutation,
+} from "@/features/scraper/hooks/use-metadata-scraper";
 import { cn } from "@/lib/utils";
 import { layers } from "@/features/player/utils/lyric-layers";
 
@@ -23,6 +26,7 @@ export function LyricPanel() {
   const { lyrics, isLoading: localLoading, toggle } = useTrackLyrics(currentTrack?.id);
   const onlineLyrics = useOnlineLyricsSync(currentTrack, showLyrics);
   const isLoading = localLoading || (lyrics.lines.length === 0 && onlineLyrics.isFetching);
+  const canScrape = useCanScrapeTrack(currentTrack);
   const scrapeTrack = useScrapeTrackMutation();
   const activeIndex = useMemo(
     () => findActiveLyricIndex(lyrics.lines, currentTime),
@@ -33,7 +37,12 @@ export function LyricPanel() {
 
   useEffect(() => {
     if (!showLyrics || activeIndex < 0) return;
-    activeLineRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    activeLineRef.current?.scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "instant"
+        : "smooth",
+      block: "center",
+    });
   }, [activeIndex, showLyrics, lyrics]);
 
   if (!showLyrics) {
@@ -58,7 +67,7 @@ export function LyricPanel() {
             <TooltipContent>关闭歌词面板</TooltipContent>
           </Tooltip>
 
-          {currentTrack && currentTrack.source === "local" ? (
+          {currentTrack && canScrape ? (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -120,7 +129,7 @@ export function LyricPanel() {
                         }
                       }}
                       className={cn(
-                        "block h-auto w-full whitespace-normal text-left text-[0.9375rem] leading-relaxed transition-colors hover:bg-transparent disabled:opacity-100",
+                        "block h-auto w-full whitespace-normal text-left text-[0.9375rem] leading-relaxed transition-colors duration-200 hover:bg-transparent disabled:opacity-100",
                         canSeek && "cursor-pointer hover:text-text-base",
                         isActive
                           ? "font-bold text-text-bright"
@@ -129,7 +138,15 @@ export function LyricPanel() {
                             : "text-text-secondary",
                       )}
                     >
-                      <span ref={isActive ? activeLineRef : undefined}>{line.text}</span>
+                      <span
+                        ref={isActive ? activeLineRef : undefined}
+                        className={cn(
+                          "block origin-left break-words motion-safe:w-[92%] motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-[cubic-bezier(0.23,1,0.32,1)]",
+                          isActive && "motion-safe:scale-108",
+                        )}
+                      >
+                        {line.text}
+                      </span>
                       {line.extra.map((text, index) => (
                         <span key={index} className="mt-1 block text-[0.8125rem] font-normal">
                           {text}

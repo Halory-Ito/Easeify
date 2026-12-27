@@ -19,6 +19,7 @@ import {
 } from "@/features/scraper/hooks/use-scraper-settings";
 import { AVAILABLE_SCRAPER_PROVIDERS } from "@/lib/scraper/client";
 import type { ScraperProviderId } from "@/lib/scraper/types";
+import { ScrapeFailures } from "./ScrapeFailures";
 
 export interface ScraperSettingsSectionProps {
   settings: ScraperSettings;
@@ -102,6 +103,8 @@ export function ScraperSettingsSection({
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>
+
+          <ScrapeFailures />
         </div>
       </div>
 
@@ -183,7 +186,12 @@ export function ScraperSettingsSection({
       </div>
       <div className="flex items-center justify-between gap-4 pt-1">
         <div className="flex items-center gap-1">
-          <Label htmlFor="listening-report">同步听歌记录到网易云</Label>
+          <Label
+            htmlFor="listening-report"
+            className="cursor-pointer text-[0.875rem] font-medium text-text-secondary"
+          >
+            同步听歌记录到网易云
+          </Label>
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger asChild>

@@ -146,6 +146,20 @@ export function useScrapeAlbumMutation() {
   });
 }
 
+export function useCanScrapeTrack(track?: Track | null) {
+  const id = track?.source === "netease" ? track.id : undefined;
+  const cloudId = useLiveQuery(async () => {
+    if (!id) return null;
+    const db = getEaseifyDb();
+    if (!db) return null;
+    const links = await db.playlistTracks.where("trackId").equals(id).toArray();
+    if (!links.length) return null;
+    const playlists = await db.playlists.bulkGet(links.map((link) => link.playlistId));
+    return playlists.some((playlist) => playlist?.sourceId?.startsWith("cloud:")) ? id : null;
+  }, [id]);
+  return track?.source === "local" || Boolean(id && cloudId === id);
+}
+
 export function useScrapeTrackMutation() {
   return useMutation({
     mutationFn: async (track: Track): Promise<boolean> => {

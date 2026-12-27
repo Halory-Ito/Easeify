@@ -325,7 +325,8 @@ export async function scheduleAutoScrapeForTracks(
   };
 
   const silent = options?.silent ?? false;
-  const toastId = silent ? undefined : toast.loading("正在自动刮削新增元信息...");
+  const progressText = (done: number) => `正在自动刮削 · 已处理 ${done}/${totalTasks} 项`;
+  const toastId = silent ? undefined : toast.loading(progressText(0));
 
   const summary: AutoScrapeSummary = {
     updatedTracks: 0,
@@ -338,6 +339,9 @@ export async function scheduleAutoScrapeForTracks(
   const waitIfMore = async () => {
     completedTasks += 1;
     if (completedTasks < totalTasks) {
+      if (toastId !== undefined) {
+        toast.loading(progressText(completedTasks), { id: toastId });
+      }
       await delay(AUTO_SCRAPE_REQUEST_DELAY_MS);
     }
   };

@@ -76,5 +76,6 @@ export function useScrapeFailures() {
     else toast.info("本地歌曲不存在");
   }
   const dismiss = (key: string) => getEaseifyDb()?.scrapeFailures.delete(key);
-  return { failures, retry, match, target, setTarget, dismiss };
+  const dismissAll = () => getEaseifyDb()?.scrapeFailures.clear();
+  return { failures, retry, match, target, setTarget, dismiss, dismissAll };
 }
