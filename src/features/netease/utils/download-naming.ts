@@ -1,3 +1,4 @@
+import { ONLINE_QUALITY_META } from "@/features/netease/utils/audio-levels";
 import type { Track } from "@/lib/db/db";
 import { NETEASE_AUDIO_LEVELS, type NeteaseAudioLevel } from "@/lib/netease";
 
@@ -15,12 +16,21 @@ export const NAMING_PRESETS = [
 
 export type NamingPresetId = (typeof NAMING_PRESETS)[number]["id"];
 
+export const FOLDER_MODES = [
+  { id: "none", label: "直接保存" },
+  { id: "artist", label: "按歌手" },
+  { id: "album", label: "按专辑" },
+  { id: "artist-album", label: "按歌手和专辑" },
+  { id: "playlist", label: "按文件夹和歌单" },
+] as const;
+
+export type FolderMode = (typeof FOLDER_MODES)[number]["id"];
 export interface DownloadPreferences {
   quality: NeteaseAudioLevel;
   namingPreset: NamingPresetId;
   customTemplate: string;
   folderId: string;
-  createAlbumFolder: boolean;
+  folderMode: FolderMode;
   embedLyrics: boolean;
   includeLyrics: boolean;
 }
@@ -32,22 +42,19 @@ const DEFAULT_PREFERENCES: DownloadPreferences = {
   namingPreset: "artist-title",
   customTemplate: "{artist} - {title}",
   folderId: "",
-  createAlbumFolder: false,
+  folderMode: "none",
   embedLyrics: true,
   includeLyrics: false,
-};
-
-const LEVEL_LABEL: Record<NeteaseAudioLevel, string> = {
-  standard: "STD",
-  exhigh: "HQ",
-  lossless: "SQ",
-  hires: "Hi-Res",
 };
 
 const RESERVED_WINDOWS_NAMES = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 
 function isNamingPreset(value: unknown): value is NamingPresetId {
   return typeof value === "string" && NAMING_PRESETS.some((item) => item.id === value);
+}
+
+function isFolderMode(value: unknown): value is FolderMode {
+  return typeof value === "string" && FOLDER_MODES.some((item) => item.id === value);
 }
 
 function isAudioLevel(value: unknown): value is NeteaseAudioLevel {
@@ -57,7 +64,9 @@ function isAudioLevel(value: unknown): value is NeteaseAudioLevel {
 export function parseDownloadPreferences(raw: string | null): DownloadPreferences {
   if (!raw) return DEFAULT_PREFERENCES;
   try {
-    const parsed = JSON.parse(raw) as Partial<DownloadPreferences>;
+    const parsed = JSON.parse(raw) as Partial<DownloadPreferences> & {
+      createAlbumFolder?: boolean;
+    };
     return {
       quality: isAudioLevel(parsed?.quality) ? parsed.quality : DEFAULT_PREFERENCES.quality,
       namingPreset: isNamingPreset(parsed?.namingPreset)
@@ -69,10 +78,11 @@ export function parseDownloadPreferences(raw: string | null): DownloadPreference
           : DEFAULT_PREFERENCES.customTemplate,
       folderId:
         typeof parsed?.folderId === "string" ? parsed.folderId : DEFAULT_PREFERENCES.folderId,
-      createAlbumFolder:
-        typeof parsed?.createAlbumFolder === "boolean"
-          ? parsed.createAlbumFolder
-          : DEFAULT_PREFERENCES.createAlbumFolder,
+      folderMode: isFolderMode(parsed?.folderMode)
+        ? parsed.folderMode
+        : parsed?.createAlbumFolder === true
+          ? "album"
+          : "none",
       embedLyrics:
         typeof parsed?.embedLyrics === "boolean"
           ? parsed.embedLyrics
@@ -142,7 +152,7 @@ export function resolveTemplate(preset: NamingPresetId, customTemplate: string):
 }
 
 export function expectedExtensionForLevel(level: NeteaseAudioLevel): string {
-  return level === "lossless" || level === "hires" ? "flac" : "mp3";
+  return ["standard", "higher", "exhigh"].includes(level) ? "mp3" : "flac";
 }
 
 export function resolveAudioExtension(
@@ -180,7 +190,7 @@ export function buildDownloadBaseName(
       .filter(Boolean)
       .join(", ") || "未知艺术家";
   const album = track.album.trim() || "未知专辑";
-  const quality = LEVEL_LABEL[options.level];
+  const quality = ONLINE_QUALITY_META[options.level].badge;
 
   const rendered = template
     .replaceAll("{title}", title)
@@ -191,23 +201,44 @@ export function buildDownloadBaseName(
   return sanitizeFileName(rendered);
 }
 
+export function resolveArtistFolderName(artists?: readonly string[]): string {
+  const joined =
+    artists
+      ?.map((artist) => artist.trim())
+      .filter(Boolean)
+      .join(", ") || "";
+  return sanitizeFileName(joined || "未知艺术家");
+}
+
 export function resolveAlbumFolderName(album?: string): string {
   return sanitizeFileName(album?.trim() || "未知专辑");
 }
 
+export function downloadSubdirectory(
+  mode: FolderMode,
+  options: {
+    artists?: readonly string[];
+    album?: string;
+    playlistPath?: readonly string[];
+  } = {},
+): string | undefined {
+  if (mode === "artist") return resolveArtistFolderName(options.artists);
+  if (mode === "album") return resolveAlbumFolderName(options.album);
+  if (mode === "artist-album") {
+    return `${resolveArtistFolderName(options.artists)}/${resolveAlbumFolderName(options.album)}`;
+  }
+  if (mode === "playlist" && options.playlistPath?.length) {
+    return options.playlistPath.map(sanitizeFileName).join("/");
+  }
+  return undefined;
+}
+
 export function buildDownloadPreviewPath(
   fileName: string,
-  options: {
-    folderName?: string;
-    album?: string;
-    createAlbumFolder: boolean;
-  },
+  options: { folderName?: string; subDir?: string },
 ): string {
   if (!options.folderName) return fileName;
-  if (options.createAlbumFolder) {
-    return `${options.folderName} / ${resolveAlbumFolderName(options.album)} / ${fileName}`;
-  }
-  return `${options.folderName} / ${fileName}`;
+  return [options.folderName, ...(options.subDir?.split("/") ?? []), fileName].join(" / ");
 }
 
 export function buildDownloadFileName(

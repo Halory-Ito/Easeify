@@ -4,6 +4,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeft,
   ChevronRight,
+  Download,
   ListPlus,
   Pencil,
   Play,
@@ -27,6 +28,8 @@ import {
   useLocalPlaylist,
   usePlaylistFolders,
 } from "@/features/library/hooks/use-local-library";
+import { BatchDownloadDialog } from "@/features/netease/components/BatchDownloadDialog";
+import { filterBatchDownloadableTracks } from "@/features/netease/utils/download-track-file";
 import { usePlayerStore } from "@/features/player/stores/player-store";
 import { cn } from "@/lib/utils";
 
@@ -50,10 +53,19 @@ function PlaylistDetailPage() {
   const setQueue = usePlayerStore((s) => s.setQueue);
 
   const [addTracksOpen, setAddTracksOpen] = useState(false);
+  const [batchDownloadOpen, setBatchDownloadOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const existingTrackIds = useMemo(() => new Set(tracks.map((item) => item.id)), [tracks]);
+  const { downloadable: downloadableTracks } = useMemo(
+    () => filterBatchDownloadableTracks(tracks),
+    [tracks],
+  );
+  const playlistPath = useMemo(
+    () => [...breadcrumbs.map((crumb) => crumb.name), ...(playlist ? [playlist.name] : [])],
+    [breadcrumbs, playlist],
+  );
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const items = useMemo(
@@ -190,6 +202,20 @@ function PlaylistDetailPage() {
 
           <Tooltip>
             <TooltipTrigger asChild>
+              <Button
+                variant="icon"
+                aria-label="批量下载"
+                disabled={downloadableTracks.length === 0}
+                onClick={() => setBatchDownloadOpen(true)}
+              >
+                <Download className="h-4 w-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>批量下载</TooltipContent>
+          </Tooltip>
+
+          <Tooltip>
+            <TooltipTrigger asChild>
               <Button variant="icon" aria-label="添加歌曲" onClick={() => setAddTracksOpen(true)}>
                 <ListPlus className="h-4 w-4" />
               </Button>
@@ -277,6 +303,14 @@ function PlaylistDetailPage() {
         allFolders={allFolders}
         onSubmit={handleEditSubmit}
         onClose={() => setEditOpen(false)}
+      />
+
+      <BatchDownloadDialog
+        open={batchDownloadOpen}
+        playlist={playlist}
+        tracks={tracks}
+        playlistPath={playlistPath}
+        onClose={() => setBatchDownloadOpen(false)}
       />
 
       <ConfirmDialog

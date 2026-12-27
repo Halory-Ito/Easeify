@@ -24,7 +24,12 @@ import {
   DEFAULT_FOLDER_VALUE,
   useTrackDownload,
 } from "@/features/netease/hooks/use-track-download";
-import { NAMING_PRESETS, type NamingPresetId } from "@/features/netease/utils/download-naming";
+import {
+  FOLDER_MODES,
+  NAMING_PRESETS,
+  type FolderMode,
+  type NamingPresetId,
+} from "@/features/netease/utils/download-naming";
 import type { AudioQualityTier } from "@/lib/db/db";
 import type { NeteaseAudioLevel } from "@/lib/netease";
 import { cn } from "@/lib/utils";
@@ -63,7 +68,9 @@ export function DownloadTrackDialog() {
     selectNamingPreset,
     setCustomTemplate,
     selectFolder,
-    setCreateAlbumFolder,
+    setFolderMode,
+    folderMode,
+    hasPlaylistPath,
     setEmbedLyrics,
     setIncludeLyrics,
     startDownload,
@@ -112,7 +119,7 @@ export function DownloadTrackDialog() {
                 <div className="h-9 w-[220px] animate-pulse rounded-[var(--radius-control)] bg-bg-interactive" />
               ) : (
                 <Select
-                  value={canDownload ? selectedLevel : ""}
+                  value={hasPlayableQuality ? selectedLevel : ""}
                   disabled={progress.downloading}
                   onValueChange={(value) => selectQuality(value as NeteaseAudioLevel)}
                 >
@@ -234,20 +241,38 @@ export function DownloadTrackDialog() {
             <div className="space-y-3 pt-1">
               <div className="flex items-center justify-between gap-4">
                 <Label
-                  htmlFor="download-album-folder"
+                  htmlFor="download-folder-mode"
                   className={cn(
                     "text-[0.8125rem] font-medium text-text-secondary",
-                    selectedFolder ? "cursor-pointer" : "opacity-50",
+                    !selectedFolder && "opacity-50",
                   )}
                 >
-                  按专辑名称创建文件夹
+                  目录划分方式
                 </Label>
-                <Switch
-                  id="download-album-folder"
+                <Select
+                  value={folderMode}
+                  onValueChange={(value) => setFolderMode(value as FolderMode)}
                   disabled={progress.downloading || !selectedFolder}
-                  checked={Boolean(selectedFolder && prefs.createAlbumFolder)}
-                  onCheckedChange={setCreateAlbumFolder}
-                />
+                >
+                  <SelectTrigger
+                    id="download-folder-mode"
+                    aria-label="选择目录划分方式"
+                    className="w-[220px] text-[0.8125rem] font-medium hover:bg-bg-card-elevated"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent showScrollButtons={false}>
+                    {FOLDER_MODES.map((mode) => (
+                      <SelectItem
+                        key={mode.id}
+                        value={mode.id}
+                        disabled={mode.id === "playlist" && !hasPlaylistPath}
+                      >
+                        {mode.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
               <div className="flex items-center justify-between gap-4">
@@ -281,9 +306,14 @@ export function DownloadTrackDialog() {
               </div>
             </div>
 
+            {!qualitiesLoading && hasPlayableQuality && !canDownload && !progress.error && (
+              <p role="status" className="text-[0.75rem] text-text-secondary">
+                该音质可播放，暂不可下载。请选择其他音质。
+              </p>
+            )}
             {/* Path & Filename Preview */}
             {canDownload && (
-              <div className="rounded-[var(--radius-control)] bg-bg-interactive/50 px-3.5 py-2 text-[0.75rem] text-text-secondary">
+              <div className="rounded-[var(--radius-surface)] bg-bg-interactive/60 px-3.5 py-2.5 text-[0.75rem] text-text-secondary">
                 <span className="text-text-muted">保存为：</span>
                 <span className="break-all font-medium text-text-base">{previewPath}</span>
               </div>
@@ -291,18 +321,27 @@ export function DownloadTrackDialog() {
 
             {/* Download Progress / Error */}
             {progress.downloading ? (
-              <div className="space-y-1.5">
+              <div className="space-y-2 rounded-[var(--radius-surface)] bg-bg-interactive/60 p-3.5">
                 <div className="flex items-center justify-between text-[0.75rem] text-text-secondary tabular-nums">
-                  <span>正在下载...</span>
+                  <span className="inline-flex items-center gap-1.5 font-medium text-text-base">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-brand" />
+                    正在下载
+                  </span>
                   <span>
-                    {formatFileSize(progress.receivedBytes) ?? "0 KB"}
-                    {progress.totalBytes ? ` / ${formatFileSize(progress.totalBytes)}` : ""}
-                    {progress.percent !== null ? ` (${progress.percent}%)` : ""}
+                    {progress.receivedBytes > 0 ? (
+                      <>
+                        {formatFileSize(progress.receivedBytes)}
+                        {progress.totalBytes ? ` / ${formatFileSize(progress.totalBytes)}` : ""}
+                        {progress.percent !== null ? ` (${progress.percent}%)` : ""}
+                      </>
+                    ) : (
+                      "获取音频中"
+                    )}
                   </span>
                 </div>
-                <div className="h-1.5 overflow-hidden rounded-full bg-bg-interactive">
+                <div className="h-1.5 overflow-hidden rounded-full bg-border-dark/45">
                   <div
-                    className="h-full rounded-full bg-brand transition-[width] duration-150"
+                    className="h-full rounded-full bg-brand transition-[width] duration-200 ease-out"
                     style={{ width: `${progress.percent ?? 30}%` }}
                   />
                 </div>

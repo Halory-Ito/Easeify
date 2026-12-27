@@ -136,6 +136,7 @@ export function useTrackContextMenu(
     openContextMenu,
     closeContextMenu,
     actions: {
+      playlistId,
       onPlay: handlePlay,
       onOpenLyrics: handleOpenLyrics,
       onScrapeTrack: handleScrapeTrack,

@@ -1,3 +1,5 @@
+import { useIsTrackLiked } from "@/features/library/hooks/use-local-library";
+import { useCanScrapeTrack } from "@/features/scraper/hooks/use-metadata-scraper";
 import { PickPlaylistDialog } from "@/features/library/components/PickPlaylistDialog";
 import {
   getDownloadableNeteaseId,
@@ -24,6 +26,7 @@ import type { TrackContextTarget } from "@/features/local-music/hooks/use-track-
 import type { Track } from "@/lib/db/db";
 
 export interface TrackContextMenuProps {
+  playlistId?: string;
   target: TrackContextTarget | null;
   currentTrackId: string | null;
   isPlaying: boolean;
@@ -41,6 +44,7 @@ export interface TrackContextMenuProps {
 
 export function TrackContextMenu({
   target,
+  playlistId,
   currentTrackId,
   isPlaying,
   extraItems,
@@ -56,6 +60,8 @@ export function TrackContextMenu({
 }: TrackContextMenuProps) {
   const [matching, setMatching] = useState<Track | null>(null);
   const [pickingPlaylist, setPickingPlaylist] = useState<Track | null>(null);
+  const canScrape = useCanScrapeTrack(target?.track);
+  const isTargetLiked = useIsTrackLiked(target?.track.id);
   const items = useMemo<ContextMenuItem[]>(() => {
     if (!target) return [];
     const { track, index } = target;
@@ -88,19 +94,19 @@ export function TrackContextMenu({
               id: "download-track",
               label: "下载歌曲",
               icon: <Download className="h-4 w-4" />,
-              onSelect: () => openDownloadDialog(track),
+              onSelect: () => openDownloadDialog(track, playlistId),
             },
           ]
         : []),
       {
         id: "toggle-like",
-        label: track.liked ? "取消喜欢" : "喜欢",
-        icon: <Heart className={track.liked ? "h-4 w-4 fill-brand text-brand" : "h-4 w-4"} />,
+        label: isTargetLiked ? "取消喜欢" : "喜欢",
+        icon: <Heart className={isTargetLiked ? "h-4 w-4 fill-brand text-brand" : "h-4 w-4"} />,
         onSelect: () => onToggleLike(track),
       },
     ];
 
-    if (track.source === "local") {
+    if (canScrape) {
       list.push(
         {
           id: "scrape-track",
@@ -116,7 +122,8 @@ export function TrackContextMenu({
           onSelect: () => setMatching(track),
         },
       );
-    } else if (track.source === "netease") {
+    }
+    if (track.source === "netease") {
       list.push({
         id: "open-netease",
         label: "在网易云音乐打开",
@@ -178,7 +185,10 @@ export function TrackContextMenu({
 
     return list;
   }, [
+    canScrape,
+    isTargetLiked,
     target,
+    playlistId,
     currentTrackId,
     isPlaying,
     extraItems,

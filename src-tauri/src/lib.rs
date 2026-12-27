@@ -388,6 +388,7 @@ fn is_safe_single_segment(name: &str) -> bool {
     !trimmed.is_empty()
         && trimmed != "."
         && trimmed != ".."
+        && !trimmed.contains(':')
         && !trimmed.contains('/')
         && !trimmed.contains('\\')
 }
@@ -408,16 +409,22 @@ async fn save_file_in_folder(
             return Err("目标目录不存在或无法访问".to_string());
         }
 
-        let target_dir = if let Some(sub) = sub_dir.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-            if !is_safe_single_segment(sub) {
-                return Err("专辑文件夹名称不合法".to_string());
+        let root = root.canonicalize().map_err(|err| format!("读取下载目录失败: {err}"))?;
+        let mut target_dir = root.clone();
+        if let Some(sub) = sub_dir.as_deref().filter(|s| !s.is_empty()) {
+            let parts: Vec<_> = sub.split('/').collect();
+            if !parts.iter().all(|part| is_safe_single_segment(part)) {
+                return Err("下载子目录名称不合法".to_string());
             }
-            let nested = root.join(sub);
-            fs::create_dir_all(&nested).map_err(|err| format!("创建专辑目录失败: {err}"))?;
-            nested
-        } else {
-            root.to_path_buf()
-        };
+            for part in parts {
+                let nested = target_dir.join(part.trim());
+                fs::create_dir_all(&nested).map_err(|err| format!("创建下载目录失败: {err}"))?;
+                target_dir = nested.canonicalize().map_err(|err| format!("读取子目录失败: {err}"))?;
+                if !target_dir.starts_with(&root) {
+                    return Err("子目录超出下载目录".to_string());
+                }
+            }
+        }
 
         let full_path = target_dir.join(file_name.trim());
         fs::write(&full_path, &bytes).map_err(|err| format!("写入文件失败: {err}"))?;

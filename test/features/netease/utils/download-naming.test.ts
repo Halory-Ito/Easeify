@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   buildDownloadFileName,
   buildDownloadPreviewPath,
+  downloadSubdirectory,
   parseDownloadPreferences,
   resolveAudioExtension,
   sanitizeFileName,
@@ -53,28 +54,47 @@ describe("download-naming", () => {
     expect(resolveAudioExtension(null, null, "standard")).toBe("mp3");
   });
 
-  it("builds preview path with optional folder and album subdirectory", () => {
+  it("uses the same folder hierarchy for the preview and saved file", () => {
+    const subDir = downloadSubdirectory("playlist", {
+      album: "Album",
+      playlistPath: ["Galgame OST", "Makura"],
+    });
+    expect(subDir).toBe("Galgame OST/Makura");
+    expect(buildDownloadPreviewPath("song.mp3", { folderName: "Music", subDir })).toBe(
+      "Music / Galgame OST / Makura / song.mp3",
+    );
+    expect(downloadSubdirectory("playlist", { playlistPath: ["Makura"] })).toBe("Makura");
+    expect(downloadSubdirectory("playlist", { playlistPath: ["..", "A/B", "C:D"] })).toBe(
+      "track/A_B/C_D",
+    );
+    expect(downloadSubdirectory("playlist")).toBeUndefined();
+    expect(downloadSubdirectory("artist", { artists: ["坂本龍一", "David Sylvian"] })).toBe(
+      "坂本龍一, David Sylvian",
+    );
+    expect(downloadSubdirectory("artist", { artists: ["  "] })).toBe("未知艺术家");
+    expect(downloadSubdirectory("album", { album: "Album: Vol.1" })).toBe("Album_ Vol.1");
     expect(
-      buildDownloadPreviewPath("song.flac", {
+      downloadSubdirectory("artist-album", {
+        artists: ["松本文紀"],
+        album: "ATRI: OST",
+      }),
+    ).toBe("松本文紀/ATRI_ OST");
+    expect(
+      buildDownloadPreviewPath("song.mp3", {
         folderName: "Music",
-        album: "Album: Vol.1",
-        createAlbumFolder: true,
+        subDir: downloadSubdirectory("artist-album", {
+          artists: ["松本文紀"],
+          album: "ATRI: OST",
+        }),
       }),
-    ).toBe("Music / Album_ Vol.1 / song.flac");
-
-    expect(
-      buildDownloadPreviewPath("song.flac", {
-        folderName: "Music",
-        album: "Album",
-        createAlbumFolder: false,
-      }),
-    ).toBe("Music / song.flac");
-
-    expect(
-      buildDownloadPreviewPath("song.flac", {
-        createAlbumFolder: true,
-      }),
-    ).toBe("song.flac");
+    ).toBe("Music / 松本文紀 / ATRI_ OST / song.mp3");
+    expect(downloadSubdirectory("none", { artists: ["松本文紀"], album: "Album" })).toBeUndefined();
+    expect(buildDownloadPreviewPath("song.mp3", { subDir })).toBe("song.mp3");
+    expect(parseDownloadPreferences('{"folderMode":"artist"}').folderMode).toBe("artist");
+    expect(parseDownloadPreferences('{"folderMode":"artist-album"}').folderMode).toBe(
+      "artist-album",
+    );
+    expect(parseDownloadPreferences('{"folderMode":"playlist"}').folderMode).toBe("playlist");
   });
 
   it("parses stored download preferences safely", () => {
@@ -83,7 +103,7 @@ describe("download-naming", () => {
       namingPreset: "artist-title",
       customTemplate: "{artist} - {title}",
       folderId: "",
-      createAlbumFolder: false,
+      folderMode: "none",
       embedLyrics: true,
       includeLyrics: false,
     });
@@ -96,7 +116,7 @@ describe("download-naming", () => {
       namingPreset: "custom",
       customTemplate: "{title}",
       folderId: "dir-1",
-      createAlbumFolder: true,
+      folderMode: "album",
       embedLyrics: false,
       includeLyrics: true,
     });
@@ -105,7 +125,7 @@ describe("download-naming", () => {
       namingPreset: "artist-title",
       customTemplate: "{artist} - {title}",
       folderId: "",
-      createAlbumFolder: false,
+      folderMode: "none",
       embedLyrics: true,
       includeLyrics: false,
     });
