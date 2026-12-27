@@ -14,11 +14,11 @@ Local-first desktop music player built with Tauri 2, React 19, TanStack Start, a
 
 Pre-built installers are published on [GitHub Releases](https://github.com/Halory-Ito/Easeify/releases):
 
-| Platform | Architecture          | Artifact                      |
-| -------- | --------------------- | ----------------------------- |
-| Windows  | x64                   | `*-setup.exe` (NSIS)          |
-| macOS    | Apple Silicon / Intel | `*_aarch64.dmg` / `*_x64.dmg` |
-| Linux    | x64                   | `*.AppImage` / `*.deb`        |
+| Platform | Architecture          | Artifact                         |
+| -------- | --------------------- | -------------------------------- |
+| Windows  | x64 / x86             | `*-setup.exe` (NSIS)             |
+| macOS    | Apple Silicon / Intel | `*_aarch64.dmg` / `*_x64.dmg`    |
+| Linux    | x64                   | `*.AppImage` / `*.deb` / `*.rpm` |
 
 ## Stack
 

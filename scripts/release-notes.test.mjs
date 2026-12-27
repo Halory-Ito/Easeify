@@ -74,7 +74,7 @@ describe("release-notes", () => {
 
     expect(notes).toBe(
       [
-        "Windows x64 (NSIS) / macOS (Apple Silicon & Intel DMG) / Linux x64 (AppImage & DEB)",
+        "Windows x64 & x86 (NSIS) / macOS (Apple Silicon & Intel DMG) / Linux x64 (AppImage, DEB & RPM)",
         "",
         "## Commits",
         "",

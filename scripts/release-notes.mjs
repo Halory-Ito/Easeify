@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 
 const SEMVER_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 const DEFAULT_SUMMARY =
-  "Windows x64 (NSIS) / macOS (Apple Silicon & Intel DMG) / Linux x64 (AppImage & DEB)";
+  "Windows x64 & x86 (NSIS) / macOS (Apple Silicon & Intel DMG) / Linux x64 (AppImage, DEB & RPM)";
 
 /**
  * Extract `[package] version = "..."` from a Cargo.toml string.
