@@ -1,6 +1,9 @@
 import Atropos from "atropos/react";
 import { ChevronDown, Disc3, Eye, EyeOff, Timer } from "lucide-react";
+import { LikeTrackButton } from "@/components/LikeTrackButton";
 import { Button } from "@/components/ui/Button";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { useIsTrackLiked, useLibraryActions } from "@/features/library/hooks/use-local-library";
 import { useTrackCoverUrl } from "@/features/local-music/hooks/use-local-music";
 import { useFullscreenPlayer } from "../hooks/use-fullscreen-player";
 import { nextControlsMode, selectCurrentTrack, usePlayerStore } from "../stores/player-store";
@@ -13,6 +16,8 @@ const modes = {
 
 export function FullscreenPlayer({ controlsHidden }: { controlsHidden: boolean }) {
   const track = usePlayerStore(selectCurrentTrack);
+  const liked = useIsTrackLiked(track?.id);
+  const { toggleLikeTrack } = useLibraryActions();
   const cover = useTrackCoverUrl(track?.id, track?.coverUrl);
   const toggle = useFullscreenPlayer((s) => s.toggle);
   const mode = usePlayerStore((s) => s.controlsMode);
@@ -54,6 +59,15 @@ export function FullscreenPlayer({ controlsHidden }: { controlsHidden: boolean }
         >
           <ModeIcon className="size-5" />
         </Button>
+        <TooltipProvider>
+          <LikeTrackButton
+            liked={liked}
+            trackTitle={track.title}
+            onToggle={() => void toggleLikeTrack(track)}
+            className="h-9 w-9 text-text-base"
+            iconClassName="size-5"
+          />
+        </TooltipProvider>
       </div>
       <Atropos
         className="aspect-square w-[min(55vh,80%,560px)] min-h-0 motion-reduce:pointer-events-none"

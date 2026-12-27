@@ -1,7 +1,9 @@
 import { ArrowLeft, Disc3, Play, UserRound } from "lucide-react";
 import type { RefObject } from "react";
+import { LikeTrackButton } from "@/components/LikeTrackButton";
 import { Button } from "@/components/ui/Button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { useIsEntityLiked, useLikedEntityActions } from "@/features/liked/hooks/use-liked-entities";
 import { usePlayerStore } from "@/features/player/stores/player-store";
 import type { SearchTrackItem, SelectedOnlineEntity } from "../hooks/use-music-search";
 import { SearchResults } from "./SearchResults";
@@ -40,6 +42,24 @@ export function OnlineEntityDetail({
   const queueKey = isArtist
     ? `search:online:artist:${entity.artist.id}`
     : `search:online:album:${entity.album.id}`;
+  const likeInput = isArtist
+    ? {
+        kind: "artist" as const,
+        source: "netease" as const,
+        name: entity.artist.name,
+        providerId: entity.artist.id,
+        coverUrl: entity.artist.avatarUrl,
+      }
+    : {
+        kind: "album" as const,
+        source: "netease" as const,
+        name: entity.album.name,
+        artist: entity.album.artists[0],
+        providerId: entity.album.id,
+        coverUrl: entity.album.coverUrl,
+      };
+  const liked = useIsEntityLiked(likeInput);
+  const { toggleLikeEntity } = useLikedEntityActions();
 
   return (
     <div className="space-y-5">
@@ -76,29 +96,37 @@ export function OnlineEntityDetail({
           {subtitle ? <p className="truncate text-sm text-text-muted">{subtitle}</p> : null}
         </div>
 
-        {items.length > 0 ? (
-          <TooltipProvider>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="circularPlay"
-                  aria-label="播放全部"
-                  onClick={() =>
-                    setQueue(
-                      items.map((item) => item.track),
-                      0,
-                      queueKey,
-                    )
-                  }
-                  className="h-11 w-11 shrink-0"
-                >
-                  <Play className="ml-0.5 h-5 w-5 fill-current" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>播放全部</TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
-        ) : null}
+        <TooltipProvider>
+          <div className="flex shrink-0 items-center gap-1">
+            {items.length > 0 ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="icon"
+                    aria-label="播放全部"
+                    onClick={() =>
+                      setQueue(
+                        items.map((item) => item.track),
+                        0,
+                        queueKey,
+                      )
+                    }
+                  >
+                    <Play className="ml-0.5 h-4 w-4 fill-current" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>播放全部</TooltipContent>
+              </Tooltip>
+            ) : null}
+
+            <LikeTrackButton
+              liked={liked}
+              trackTitle={title}
+              onToggle={() => void toggleLikeEntity(likeInput)}
+              className="h-9 w-9"
+            />
+          </div>
+        </TooltipProvider>
       </header>
 
       <SearchResults

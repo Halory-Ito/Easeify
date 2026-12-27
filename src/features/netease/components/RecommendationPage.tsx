@@ -1,4 +1,6 @@
+import { LikeTrackButton } from "@/components/LikeTrackButton";
 import { TrackSourceIcon } from "@/components/TrackSourceIcon";
+import { useLibraryActions, useLikedTrackIds } from "@/features/library/hooks/use-local-library";
 import { trackDragProps } from "@/features/library/utils/track-drag";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, Download, Import, ListPlus, Pause, Play } from "lucide-react";
@@ -37,6 +39,8 @@ function Songs({
 }) {
   const currentTrack = usePlayerStore(selectCurrentTrack);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
+  const likedIds = useLikedTrackIds();
+  const { toggleLikeTrack } = useLibraryActions();
   const [pickingTrack, setPickingTrack] = useState<Track | null>(null);
 
   const playableTracks = useMemo(
@@ -118,36 +122,48 @@ function Songs({
                   </span>
                 </Button>
 
-                <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-                  {getDownloadableNeteaseId(track) ? (
+                <div className="flex shrink-0 items-center gap-0.5">
+                  <LikeTrackButton
+                    liked={likedIds.has(track.id)}
+                    trackTitle={track.title}
+                    onToggle={() => void toggleLikeTrack(track)}
+                    className={cn(
+                      !likedIds.has(track.id) &&
+                        "opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100",
+                    )}
+                  />
+
+                  <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                    {getDownloadableNeteaseId(track) ? (
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            variant="icon"
+                            aria-label={`下载 ${track.title}`}
+                            onClick={() => openDownloadDialog(track)}
+                            className="h-8 w-8"
+                          >
+                            <Download className="size-4" />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>下载歌曲</TooltipContent>
+                      </Tooltip>
+                    ) : null}
+
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <Button
                           variant="icon"
-                          aria-label={`下载 ${track.title}`}
-                          onClick={() => openDownloadDialog(track)}
+                          aria-label={`添加 ${track.title} 到歌单`}
+                          onClick={() => setPickingTrack(track)}
                           className="h-8 w-8"
                         >
-                          <Download className="size-4" />
+                          <ListPlus className="size-4" />
                         </Button>
                       </TooltipTrigger>
-                      <TooltipContent>下载歌曲</TooltipContent>
+                      <TooltipContent>添加到歌单</TooltipContent>
                     </Tooltip>
-                  ) : null}
-
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant="icon"
-                        aria-label={`添加 ${track.title} 到歌单`}
-                        onClick={() => setPickingTrack(track)}
-                        className="h-8 w-8"
-                      >
-                        <ListPlus className="size-4" />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>添加到歌单</TooltipContent>
-                  </Tooltip>
+                  </div>
                 </div>
               </li>
             );
@@ -252,9 +268,8 @@ export function RecommendationPage({ kind }: { kind: keyof typeof recommendation
                           onError: (err) => toast.error(err.message),
                         })
                       }
-                      className="h-10 w-10 bg-bg-interactive text-text-secondary hover:bg-bg-card-elevated hover:text-text-base"
                     >
-                      <Import className="size-4" />
+                      <Import className="h-4 w-4" />
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent>{dailyImported ? "每日推荐已导入" : "导入为歌单"}</TooltipContent>
@@ -263,13 +278,8 @@ export function RecommendationPage({ kind }: { kind: keyof typeof recommendation
 
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <Button
-                    variant="circularPlay"
-                    aria-label="播放全部"
-                    onClick={() => handlePlayIndex(0)}
-                    className="h-11 w-11 shrink-0"
-                  >
-                    <Play className="ml-0.5 h-5 w-5 fill-current" />
+                  <Button variant="icon" aria-label="播放全部" onClick={() => handlePlayIndex(0)}>
+                    <Play className="ml-0.5 h-4 w-4 fill-current" />
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent>播放全部</TooltipContent>

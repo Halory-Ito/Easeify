@@ -12,10 +12,12 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
+import { LikeTrackButton } from "@/components/LikeTrackButton";
 import { Button } from "@/components/ui/Button";
 import { Slider } from "@/components/ui/slider";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { ArtistLinks } from "@/features/catalog/components/CatalogLinks";
+import { useIsTrackLiked, useLibraryActions } from "@/features/library/hooks/use-local-library";
 import { TrackCover } from "@/features/local-music/components/TrackCover";
 import { openDownloadDialog } from "@/features/netease/hooks/use-download-dialog";
 import { usePlayerPlaybackSync } from "@/features/player/hooks/use-player-playback";
@@ -31,6 +33,8 @@ export function PlayerBar() {
   const fullscreenLabel = fullscreen ? "退出全屏播放" : "全屏播放";
 
   const currentTrack = usePlayerStore(selectCurrentTrack);
+  const currentTrackLiked = useIsTrackLiked(currentTrack?.id);
+  const { toggleLikeTrack } = useLibraryActions();
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const currentTime = usePlayerStore((s) => s.currentTime);
   const duration = usePlayerStore((s) => s.duration);
@@ -228,16 +232,26 @@ export function PlayerBar() {
           </div>
         </div>
 
-        {/* Right: Quality, download, lyrics, queue and volume */}
+        {/* Right: Quality, like, download, lyrics, queue and volume */}
         <div className="flex items-center justify-end gap-1">
           <QualitySwitcher />
+          {currentTrack ? (
+            <LikeTrackButton
+              liked={currentTrackLiked}
+              trackTitle={currentTrack.title}
+              onToggle={() => void toggleLikeTrack(currentTrack)}
+              className="h-9 w-9"
+            />
+          ) : null}
           {currentTrack?.source === "netease" ? (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
                   variant="icon"
                   aria-label="下载歌曲"
-                  onClick={() => openDownloadDialog(currentTrack)}
+                  onClick={() =>
+                    openDownloadDialog(currentTrack, usePlayerStore.getState().playlistId)
+                  }
                 >
                   <Download className="h-4 w-4" />
                 </Button>

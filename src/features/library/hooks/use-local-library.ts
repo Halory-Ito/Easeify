@@ -217,20 +217,53 @@ export function usePlaylistCoverUrl(
   return coverSource.kind === "url" ? coverSource.url : blobUrl;
 }
 
+export function useLikedTrackIds(): Set<string> {
+  const ids = useLiveQuery(async () => {
+    const db = getEaseifyDb();
+    if (!db) return new Set<string>();
+    const tracks = await db.tracks.toArray();
+    const set = new Set<string>();
+    for (const track of tracks) {
+      if (track.liked) set.add(track.id);
+    }
+    return set;
+  }, []);
+  return ids ?? EMPTY_STRING_SET;
+}
+
+const EMPTY_STRING_SET = new Set<string>();
+
+export function useIsTrackLiked(trackId?: string): boolean {
+  const liked = useLiveQuery(async () => {
+    if (!trackId) return false;
+    const db = getEaseifyDb();
+    if (!db) return false;
+    return Boolean((await db.tracks.get(trackId))?.liked);
+  }, [trackId]);
+  return liked ?? false;
+}
+
 export function useLikedTracks(): {
   tracks: Track[];
+  storedIds: Map<string, string>;
   isLoading: boolean;
 } {
-  const tracks = useLiveQuery(async () => {
+  const { tracks: localTracks, isLoading: loadingLocal } = useLocalTracks();
+  const rawLiked = useLiveQuery(async () => {
     const db = getEaseifyDb();
     if (!db) return [];
     const all = await db.tracks.orderBy("addedAt").reverse().toArray();
     return all.filter((track) => track.liked);
   }, []);
 
+  const resolved = useMemo(
+    () => resolvePlaylistTracks(rawLiked ?? [], localTracks),
+    [rawLiked, localTracks],
+  );
+
   return {
-    tracks: tracks ?? [],
-    isLoading: tracks === undefined,
+    ...resolved,
+    isLoading: rawLiked === undefined || loadingLocal,
   };
 }
 
@@ -529,15 +562,26 @@ export function useLibraryActions() {
     });
   }, []);
 
-  const toggleLikeTrack = useCallback(async (track: Track) => {
+  const toggleLikeTrack = useCallback(async (track: Track, linkedStoredId?: string) => {
     const db = getEaseifyDb();
     if (!db) return;
-    const existing = await db.tracks.get(track.id);
-    if (existing) {
-      await db.tracks.update(track.id, { liked: !existing.liked });
-    } else {
-      await db.tracks.add({ ...track, liked: true, addedAt: Date.now() });
-    }
+    await db.transaction("rw", db.tracks, async () => {
+      const existing = await db.tracks.get(track.id);
+      const linked =
+        linkedStoredId && linkedStoredId !== track.id ? await db.tracks.get(linkedStoredId) : null;
+      const currentlyLiked = Boolean(existing?.liked || linked?.liked);
+      const nextLiked = !currentlyLiked;
+
+      if (existing) {
+        await db.tracks.update(track.id, { liked: nextLiked });
+      } else if (nextLiked) {
+        await db.tracks.add({ ...track, liked: true, addedAt: Date.now() });
+      }
+
+      if (linked) {
+        await db.tracks.update(linked.id, { liked: nextLiked });
+      }
+    });
   }, []);
 
   return {

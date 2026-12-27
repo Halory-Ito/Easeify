@@ -2,10 +2,12 @@ import { buildArtistBackgroundKey } from "@/features/scraper/utils/auto-scrape-r
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, Loader2, Play, Shuffle, Sparkles, UserRound } from "lucide-react";
 import { ExpandableDescription } from "@/features/catalog/components/ExpandableDescription";
+import { LikeTrackButton } from "@/components/LikeTrackButton";
 import { Button } from "@/components/ui/Button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { AlbumGrid } from "@/features/catalog/components/CatalogGrids";
 import { useArtistDetail } from "@/features/catalog/hooks/use-catalog";
+import { useIsEntityLiked, useLikedEntityActions } from "@/features/liked/hooks/use-liked-entities";
 import { formatTotalDuration } from "@/features/catalog/utils/catalog-utils";
 import { LocalTrackList } from "@/features/local-music/components/LocalTrackList";
 import { TrackContextMenu } from "@/features/local-music/components/TrackContextMenu";
@@ -47,6 +49,17 @@ function ArtistDetailPage() {
   );
   const fallbackAvatarUrl = useTrackCoverUrl(detail?.coverTrackId, detail?.coverUrl);
   const avatarUrl = scrapedAvatarUrl ?? fallbackAvatarUrl;
+  const artistLikeInput = detail
+    ? {
+        kind: "artist" as const,
+        source: "local" as const,
+        name: detail.name,
+        coverUrl: profile?.avatarUrl ?? detail.coverUrl,
+        coverTrackId: detail.coverTrackId,
+      }
+    : null;
+  const isArtistLiked = useIsEntityLiked(artistLikeInput);
+  const { toggleLikeEntity } = useLikedEntityActions();
 
   const currentTrack = usePlayerStore(selectCurrentTrack);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
@@ -182,16 +195,15 @@ function ArtistDetailPage() {
 
         {/* Action Bar (Icon Only) */}
         <TooltipProvider>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-3 px-2">
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
-                  variant="circularPlay"
+                  variant="icon"
                   aria-label="播放全部"
                   onClick={() => setQueue(detail.tracks, 0)}
-                  className="h-10 w-10"
                 >
-                  <Play className="ml-0.5 h-5 w-5 fill-current" />
+                  <Play className="ml-0.5 h-4 w-4 fill-current" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent>播放全部</TooltipContent>
@@ -199,17 +211,21 @@ function ArtistDetailPage() {
 
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button
-                  variant="icon"
-                  aria-label="随机播放"
-                  onClick={handleShufflePlay}
-                  className="h-10 w-10 bg-bg-interactive text-text-secondary hover:bg-bg-card-elevated hover:text-text-base"
-                >
+                <Button variant="icon" aria-label="随机播放" onClick={handleShufflePlay}>
                   <Shuffle className="h-4 w-4" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent>随机播放</TooltipContent>
             </Tooltip>
+
+            {artistLikeInput ? (
+              <LikeTrackButton
+                liked={isArtistLiked}
+                trackTitle={detail.name}
+                onToggle={() => void toggleLikeEntity(artistLikeInput)}
+                className="h-9 w-9"
+              />
+            ) : null}
 
             <Tooltip>
               <TooltipTrigger asChild>
@@ -218,7 +234,6 @@ function ArtistDetailPage() {
                   aria-label="刮削艺术家资料"
                   disabled={scrapeArtist.isPending}
                   onClick={() => scrapeArtist.mutate(detail.name)}
-                  className="h-10 w-10 bg-bg-interactive text-text-secondary hover:bg-bg-card-elevated hover:text-text-base"
                 >
                   {scrapeArtist.isPending ? (
                     <Loader2 className="h-4 w-4 animate-spin" />

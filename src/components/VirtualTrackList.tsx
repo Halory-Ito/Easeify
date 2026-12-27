@@ -1,4 +1,7 @@
+import { LikeTrackButton } from "@/components/LikeTrackButton";
+import { QualityBadge } from "@/features/local-music/components/QualityBadge";
 import { TrackSourceIcon } from "@/components/TrackSourceIcon";
+import { useLibraryActions, useLikedTrackIds } from "@/features/library/hooks/use-local-library";
 import { trackDragProps } from "@/features/library/utils/track-drag";
 import { Link } from "@tanstack/react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -44,6 +47,8 @@ export function VirtualTrackList({
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const setQueue = usePlayerStore((s) => s.setQueue);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
+  const likedIds = useLikedTrackIds();
+  const { toggleLikeTrack } = useLibraryActions();
   const [pickingTrack, setPickingTrack] = useState<Track | null>(null);
 
   const listRef = useRef<HTMLOListElement>(null);
@@ -189,7 +194,7 @@ export function VirtualTrackList({
                     className="h-10 w-10 shrink-0 rounded-[var(--radius-media)] p-0 hover:bg-transparent"
                   >
                     <TrackCover
-                      trackId={track.source === "local" ? track.id : undefined}
+                      trackId={track.source === "local" || track.hasCover ? track.id : undefined}
                       remoteCoverUrl={track.coverUrl}
                       alt=""
                       className="size-10 rounded-[var(--radius-media)]"
@@ -207,6 +212,7 @@ export function VirtualTrackList({
                       >
                         <span className="truncate">{track.title}</span>
                       </Button>
+                      {track.source === "netease" && <QualityBadge quality={track.audioQuality} />}
                       {mode === "online" && <TrackSourceIcon local={isLocalMatch} />}
                     </div>
 
@@ -252,36 +258,48 @@ export function VirtualTrackList({
                     {formatDuration(track.durationSec)}
                   </span>
 
-                  <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-                    {getDownloadableNeteaseId(track) ? (
+                  <div className="flex shrink-0 items-center gap-0.5">
+                    <LikeTrackButton
+                      liked={likedIds.has(track.id)}
+                      trackTitle={track.title}
+                      onToggle={() => void toggleLikeTrack(track)}
+                      className={cn(
+                        !likedIds.has(track.id) &&
+                          "opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100",
+                      )}
+                    />
+
+                    <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                      {getDownloadableNeteaseId(track) ? (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              variant="icon"
+                              aria-label={`下载 ${track.title}`}
+                              onClick={() => openDownloadDialog(track, queueKey)}
+                              className="h-8 w-8"
+                            >
+                              <Download className="size-4" />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>下载歌曲</TooltipContent>
+                        </Tooltip>
+                      ) : null}
+
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <Button
                             variant="icon"
-                            aria-label={`下载 ${track.title}`}
-                            onClick={() => openDownloadDialog(track)}
+                            aria-label={`添加 ${track.title} 到歌单`}
+                            onClick={() => setPickingTrack(track)}
                             className="h-8 w-8"
                           >
-                            <Download className="size-4" />
+                            <ListPlus className="size-4" />
                           </Button>
                         </TooltipTrigger>
-                        <TooltipContent>下载歌曲</TooltipContent>
+                        <TooltipContent>添加到歌单</TooltipContent>
                       </Tooltip>
-                    ) : null}
-
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          variant="icon"
-                          aria-label={`添加 ${track.title} 到歌单`}
-                          onClick={() => setPickingTrack(track)}
-                          className="h-8 w-8"
-                        >
-                          <ListPlus className="size-4" />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>添加到歌单</TooltipContent>
-                    </Tooltip>
+                    </div>
                   </div>
                 </div>
               </li>
