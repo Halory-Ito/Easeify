@@ -1,3 +1,4 @@
+import { usePageContentWidth } from "@/features/settings/hooks/use-page-width";
 import { BackgroundShell } from "@/features/settings/components/BackgroundShell";
 import { openRename } from "@/features/library/hooks/use-rename-item";
 import { Link } from "@tanstack/react-router";
@@ -6,6 +7,7 @@ import {
   ChevronRight,
   Disc3,
   FolderPlus,
+  Heart,
   Home,
   Library,
   Pencil,
@@ -63,6 +65,7 @@ const NAV_ITEMS = [
   { to: "/", label: "首页", icon: Home },
   { to: "/search", label: "搜索", icon: Search },
   { to: "/library", label: "音乐库", icon: Library },
+  { to: "/liked", label: "我喜欢", icon: Heart },
   { to: "/settings", label: "设置", icon: Settings },
 ] as const;
 
@@ -237,6 +240,7 @@ export function AppShell({
 }: AppShellProps) {
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const [contextMenu, setContextMenu] = useState<SidebarContextState | null>(null);
+  const pageWidth = usePageContentWidth();
   const fullscreen = useFullscreenControls();
   const showRight = usePlayerStore((state) => state.panel !== null) && !!rightPanel;
   const panels = usePanelWidths(fullscreen, showRight);
@@ -506,7 +510,12 @@ export function AppShell({
 
           {/* Main Scrollable Surface */}
           <main className="relative isolate flex min-w-0 flex-1 flex-col overflow-hidden rounded-[var(--radius-surface)] bg-bg-panel">
-            <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">{children}</div>
+            <div
+              style={{ width: pageWidth }}
+              className="mx-auto min-h-0 flex-1 overflow-y-auto px-6 py-5 motion-safe:transition-[width] motion-safe:duration-200 motion-safe:ease-[cubic-bezier(0.23,1,0.32,1)]"
+            >
+              {children}
+            </div>
           </main>
         </div>
         {fullscreen && <FullscreenPlayer controlsHidden={controlsHidden} />}

@@ -12,9 +12,9 @@ const TITLEBAR_OPTIONS: Array<{
   label: string;
   icon: typeof AppWindow;
 }> = [
-  { value: "native", label: "原生标题栏", icon: AppWindow },
-  { value: "custom", label: "内置标题栏", icon: PanelTop },
-  { value: "hidden", label: "隐藏标题栏", icon: EyeOff },
+  { value: "native", label: "原生", icon: AppWindow },
+  { value: "custom", label: "内置", icon: PanelTop },
+  { value: "hidden", label: "隐藏", icon: EyeOff },
 ];
 
 export function TitleBarSelector({ mode, onChange }: TitleBarSelectorProps) {

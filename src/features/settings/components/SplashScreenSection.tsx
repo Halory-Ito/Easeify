@@ -143,7 +143,7 @@ export function SplashScreenSection({
             <div className="flex shrink-0 items-center gap-2.5 pr-1">
               <Label
                 htmlFor="splash-screen-enabled"
-                className="cursor-pointer text-[0.8125rem] font-medium text-text-secondary"
+                className="cursor-pointer text-[0.875rem] font-medium text-text-secondary"
               >
                 启动时显示
               </Label>
@@ -157,7 +157,7 @@ export function SplashScreenSection({
           </div>
 
           <div className="flex items-center gap-4 text-[0.875rem]">
-            <span className="w-24 shrink-0 text-text-secondary">持续时长</span>
+            <span className="w-24 shrink-0 font-medium text-text-secondary">持续时长</span>
             <Slider
               aria-label="启动画面持续时长"
               min={SPLASH_MIN_DURATION_SEC}

@@ -1,7 +1,7 @@
+import { PageWidthSelector } from "@/features/settings/components/PageWidthSelector";
 import { MaterialSelector } from "@/features/settings/components/MaterialSelector";
 import { CardStyleSelector } from "@/features/settings/components/CardStyleSelector";
 import { BackgroundSelector } from "@/features/settings/components/BackgroundSelector";
-import { ScrapeFailures } from "@/features/scraper/components/ScrapeFailures";
 import { createFileRoute } from "@tanstack/react-router";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLocalFolders, useLocalMusicImport } from "@/features/local-music/hooks/use-local-music";
@@ -93,7 +93,7 @@ function SettingsPage() {
   } = useLocalMusicImport();
 
   return (
-    <div className="mx-auto flex h-full max-w-[680px] flex-col gap-5 py-2">
+    <div className="flex h-full w-full flex-col gap-5 py-2">
       <header className="shrink-0">
         <h1 className="font-[family-name:var(--font-title)] text-[1.5rem] font-bold text-text-bright">
           设置
@@ -113,6 +113,7 @@ function SettingsPage() {
 
             <TitleBarSelector mode={titleBarMode} onChange={setTitleBarMode} />
 
+            <PageWidthSelector />
             <SplashScreenSection
               settings={splashSettings}
               previewUrl={splashPreviewUrl}
@@ -140,7 +141,6 @@ function SettingsPage() {
               onToggleAutoScrape={setAutoScrape}
             />
 
-            <ScrapeFailures />
             <LocalFoldersSection
               folders={folders}
               isLoading={foldersLoading}

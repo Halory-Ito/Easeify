@@ -43,7 +43,11 @@ export function BackgroundSelector() {
               </Tooltip>
             </TooltipProvider>
           )}
-          <Button disabled={busy} onClick={() => input.current?.click()}>
+          <Button
+            disabled={busy}
+            onClick={() => input.current?.click()}
+            className="px-4 py-1.5 text-[0.8125rem]"
+          >
             <ImagePlus className="size-4" />
             {url ? "更换图片" : "选择图片"}
           </Button>
@@ -54,8 +58,8 @@ export function BackgroundSelector() {
           const blur = field === "blur";
           const label = blur ? "模糊度" : "遮罩不透明度";
           return (
-            <div key={field} className="flex items-center gap-4 text-sm">
-              <span className="w-24 shrink-0">{label}</span>
+            <div key={field} className="flex items-center gap-4 text-[0.875rem]">
+              <span className="w-24 shrink-0 font-medium text-text-secondary">{label}</span>
               <Slider
                 aria-label={label}
                 max={blur ? 40 : 100}
@@ -65,7 +69,7 @@ export function BackgroundSelector() {
                 }}
                 className="min-w-0 flex-1 [&_[data-slot=slider-thumb]]:opacity-100"
               />
-              <span className="w-12 text-right tabular-nums">
+              <span className="w-12 text-right text-[0.8125rem] font-medium text-text-base tabular-nums">
                 {effects[field]}
                 {blur ? "px" : "%"}
               </span>
@@ -73,7 +77,7 @@ export function BackgroundSelector() {
           );
         })}
       {error && (
-        <p role="alert" className="text-sm text-negative">
+        <p role="alert" className="text-[0.8125rem] text-negative">
           {error}
         </p>
       )}
