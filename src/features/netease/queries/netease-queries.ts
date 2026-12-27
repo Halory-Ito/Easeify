@@ -42,6 +42,16 @@ export function homeRecommendationsQueryOptions(session: Session) {
     retry: false,
   });
 }
+
+export function userProfileQueryOptions(session: Session) {
+  return queryOptions({
+    queryKey: [...neteaseKeys.all, "user-profile", session.sessionId],
+    enabled: Boolean(session.cookie) && session.sessionId !== null,
+    queryFn: () => neteaseClient.getUserProfile(session.cookie),
+    ...getFreshnessPolicy("LONG"),
+    retry: false,
+  });
+}
 export function playbackOptions(id: string, level: NeteaseAudioLevel, session: Session) {
   return queryOptions({
     queryKey: [...neteaseKeys.all, "playback", id, level, session.sessionId],

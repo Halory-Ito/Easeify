@@ -1,35 +1,54 @@
 import { createFileRoute } from "@tanstack/react-router";
-
-const HOME_PLACEHOLDER_ART = [
-  "  /\\_/\\     ♪",
-  " ( o.o )  ♫",
-  "  > ^ <",
-  " /|   |\\",
-  "(_|   |_)",
-].join("\n");
+import { HomeStatsGrid } from "@/features/home/components/HomeStatsGrid";
+import { UserProfileBanner } from "@/features/home/components/UserProfileBanner";
+import { useHomeBannerBackground } from "@/features/home/hooks/use-home-banner-background";
+import { useHomeProfile, useHomeStats } from "@/features/home/hooks/use-home-stats";
 
 export const Route = createFileRoute("/")({
   component: HomePage,
 });
 
 function HomePage() {
-  return (
-    <div className="flex min-h-full flex-col gap-6">
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-4">
-        <h1 className="font-[family-name:var(--font-title)] text-[1.5rem] font-bold text-text-bright">
-          欢迎回到 Easeify
-        </h1>
-      </header>
+  const {
+    profile,
+    isLoading: profileLoading,
+    isFetching,
+    configured,
+    expired,
+    refetch,
+  } = useHomeProfile();
+  const {
+    customBannerUrl,
+    hasCustomBanner,
+    bannerLoading,
+    position: bannerPosition,
+    busy: bannerBusy,
+    changeBanner,
+    resetBanner,
+    savePosition,
+  } = useHomeBannerBackground();
+  const { stats, isLoading: statsLoading } = useHomeStats();
 
-      <div className="empty-state flex-1 gap-4">
-        <p className="text-[0.9375rem] text-text-muted">这里还没准备，先来卖个萌吧</p>
-        <pre
-          aria-hidden="true"
-          className="font-mono text-left text-[0.875rem] leading-snug text-text-secondary select-none"
-        >
-          {HOME_PLACEHOLDER_ART}
-        </pre>
-      </div>
+  return (
+    <div className="flex min-h-full flex-col gap-6 pb-4">
+      <UserProfileBanner
+        profile={profile}
+        customBannerUrl={customBannerUrl}
+        hasCustomBanner={hasCustomBanner}
+        bannerLoading={bannerLoading}
+        bannerPosition={bannerPosition}
+        bannerBusy={bannerBusy}
+        isLoading={profileLoading}
+        isFetching={isFetching}
+        configured={configured}
+        expired={expired}
+        onRefresh={() => void refetch()}
+        onChangeBanner={(file) => void changeBanner(file)}
+        onResetBanner={() => void resetBanner()}
+        onSavePosition={savePosition}
+      />
+
+      <HomeStatsGrid stats={stats} isLoading={statsLoading} />
     </div>
   );
 }
