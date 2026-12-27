@@ -1,7 +1,12 @@
-import { createStart } from "@tanstack/react-start";
+import { createCsrfMiddleware, createStart } from "@tanstack/react-start";
 import { getLocalServerConfig, isTauriRuntime } from "@/lib/tauri";
 
+const csrfMiddleware = createCsrfMiddleware({
+  filter: (ctx) => ctx.handlerType === "serverFn",
+});
+
 export const startInstance = createStart(() => ({
+  requestMiddleware: [csrfMiddleware],
   serverFns: {
     fetch: async (url, init) => {
       if (isTauriRuntime()) {

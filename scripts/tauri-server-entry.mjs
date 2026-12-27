@@ -86,6 +86,8 @@ const httpServer = http.createServer(async (req, res) => {
         headers.set(key, value);
       }
     }
+    // After token validation, let Start check the local origin instead of the WebView's site.
+    headers.delete("sec-fetch-site");
     headers.set("host", `127.0.0.1:${listeningPort}`);
     headers.set("origin", baseOrigin);
 
