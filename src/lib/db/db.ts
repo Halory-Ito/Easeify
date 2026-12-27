@@ -115,6 +115,8 @@ export interface LocalFileRecord {
   trackId: string;
   /** Real OS absolute file path when running in Tauri desktop (streamed via `asset://`) */
   filePath?: string;
+  /** Relative path within its configured local folder, using `/` separators */
+  relativePath?: string;
   /** Stored when imported via `<input type="file">` or drag-and-drop */
   fileBlob?: Blob;
   /** Stored when imported via File System Access API (zero-copy) */
@@ -210,9 +212,28 @@ export interface ScrapeFailure {
   updatedAt: number;
 }
 
+export type LikedEntityKind = "artist" | "album";
+
+export interface LikedEntityRecord {
+  /** Stable key, e.g. `artist:local:<name>` or `album:netease:<id>` */
+  key: string;
+  kind: LikedEntityKind;
+  source: TrackSource;
+  name: string;
+  /** Optional primary artist name when `kind === "album"` */
+  artist?: string;
+  /** Online provider ID when `source === "netease"` */
+  providerId?: string;
+  coverUrl?: string;
+  /** Local track ID used to resolve fallback cover blob when local */
+  coverTrackId?: string;
+  likedAt: number;
+}
+
 export class EaseifyDB extends Dexie {
   scrapeFailures!: EntityTable<ScrapeFailure, "key">;
   dailyRecommendationHistory!: EntityTable<DailyRecommendationSnapshot, "dateKey">;
+  likedEntities!: EntityTable<LikedEntityRecord, "key">;
   tracks!: EntityTable<Track, "id">;
   playlists!: EntityTable<Playlist, "id">;
   playlistFolders!: EntityTable<PlaylistFolder, "id">;
@@ -287,6 +308,7 @@ export class EaseifyDB extends Dexie {
     });
     this.version(6).stores({ scrapeFailures: "key, updatedAt" });
     this.version(7).stores({ dailyRecommendationHistory: "dateKey, syncedAt" });
+    this.version(8).stores({ likedEntities: "key, kind, likedAt" });
   }
 }
 

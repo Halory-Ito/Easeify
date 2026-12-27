@@ -17,7 +17,7 @@ import {
   usePlaylistFolderDetail,
   usePlaylistFolders,
 } from "@/features/library/hooks/use-local-library";
-import { FolderCover } from "@/features/library/components/FolderCover";
+import { FolderCoverPreview } from "@/features/library/components/FolderCover";
 import type { Playlist, PlaylistFolder } from "@/lib/db/db";
 
 interface EditorState {
@@ -153,29 +153,7 @@ function FolderDetailPage() {
 
       {/* Folder Hero Header */}
       <div className="flex flex-wrap items-end gap-6">
-        <button
-          type="button"
-          aria-label="编辑文件夹封面与信息"
-          onClick={() =>
-            setEditor({
-              kind: "folder",
-              mode: "edit",
-              initialValues: {
-                id: folder.id,
-                name: folder.name,
-                description: folder.description,
-                parentFolderId: folder.parentId,
-                hasCover: folder.hasCover,
-              },
-            })
-          }
-          className="group relative flex h-40 w-40 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-[var(--radius-surface)] bg-bg-card-elevated shadow-[var(--shadow-heavy)]"
-        >
-          <FolderCover folder={folder} className="h-full w-full" iconClassName="h-14 w-14" />
-          <span className="absolute inset-x-0 bottom-3 mx-auto w-fit rounded-[var(--radius-control)] bg-bg-surface/90 px-3 py-1 text-[0.75rem] font-medium text-text-secondary opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
-            自定义封面
-          </span>
-        </button>
+        <FolderCoverPreview folder={folder} />
 
         <div className="min-w-0 flex-1 space-y-2">
           <span className="text-[0.75rem] font-bold uppercase tracking-[1.4px] text-text-muted">

@@ -285,10 +285,17 @@ async function syncNativeTauriFolderIncremental(
       } else if (existing.folderId !== folderId) {
         await db.tracks.update(trackId, { folderId });
       }
-      // Keep stored OS file path in sync if the file moved within the folder
+      // Keep stored OS file path & relative path in sync if the file moved within the folder
       const storedFile = await db.localFiles.get(trackId);
-      if (storedFile && storedFile.filePath !== audio.path) {
-        await db.localFiles.update(trackId, { filePath: audio.path, updatedAt: Date.now() });
+      if (
+        storedFile &&
+        (storedFile.filePath !== audio.path || storedFile.relativePath !== audio.relativePath)
+      ) {
+        await db.localFiles.update(trackId, {
+          filePath: audio.path,
+          relativePath: audio.relativePath,
+          updatedAt: Date.now(),
+        });
       }
       onProgress?.(i + 1, pairs.length, addedCount);
       continue;
@@ -339,6 +346,7 @@ async function syncNativeTauriFolderIncremental(
       await db.localFiles.put({
         trackId,
         filePath: audio.path,
+        relativePath: audio.relativePath,
         mimeType: file.type || "audio/mpeg",
         fileSize: audio.size,
         fileName: audio.name,
@@ -444,6 +452,7 @@ export function useLocalMusicImport() {
 
             await db.localFiles.put({
               trackId: parsed.track.id,
+              relativePath: entry.relativePath,
               fileHandle: entry.fileHandle,
               fileBlob: entry.fileHandle ? undefined : entry.file,
               mimeType: entry.file.type || "audio/mpeg",
@@ -947,6 +956,15 @@ async function syncFolderIncremental(
       } else if (existing.folderId !== folderId) {
         await db.tracks.update(trackId, { folderId });
       }
+      if (entry.relativePath) {
+        const storedFile = await db.localFiles.get(trackId);
+        if (storedFile && storedFile.relativePath !== entry.relativePath) {
+          await db.localFiles.update(trackId, {
+            relativePath: entry.relativePath,
+            updatedAt: Date.now(),
+          });
+        }
+      }
       continue;
     }
 
@@ -984,6 +1002,7 @@ async function syncFolderIncremental(
 
       await db.localFiles.put({
         trackId,
+        relativePath: entry.relativePath,
         fileHandle: entry.fileHandle,
         fileBlob: entry.fileHandle ? undefined : entry.file,
         mimeType: entry.file.type || "audio/mpeg",

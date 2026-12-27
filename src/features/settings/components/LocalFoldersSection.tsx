@@ -1,4 +1,4 @@
-import { Folder, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Folder, FolderTree, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { type ChangeEvent, type DragEvent, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -9,6 +9,7 @@ import {
   supportsDirectoryPicker,
 } from "@/features/local-music/utils/file-picker";
 import type { LocalFileEntry } from "@/features/local-music/utils/parse-audio-file";
+import { MapFolderToPlaylistsDialog } from "@/features/settings/components/MapFolderToPlaylistsDialog";
 import type { LocalFolderRecord } from "@/lib/db/db";
 import { isTauriRuntime } from "@/lib/tauri";
 import { cn } from "@/lib/utils";
@@ -55,6 +56,7 @@ export function LocalFoldersSection({
   const folderInputRef = useRef<HTMLInputElement>(null);
   const rescanTargetIdRef = useRef<string | undefined>(undefined);
   const [pendingRemove, setPendingRemove] = useState<LocalFolderRecord | null>(null);
+  const [mappingFolder, setMappingFolder] = useState<LocalFolderRecord | null>(null);
   const [rescanningFolderId, setRescanningFolderId] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const tauriMode = isTauriRuntime();
@@ -207,6 +209,21 @@ export function LocalFoldersSection({
                       <TooltipTrigger asChild>
                         <Button
                           variant="icon"
+                          aria-label={`将 ${folder.name} 的子文件夹映射到歌单`}
+                          disabled={progress.importing || folder.trackCount === 0}
+                          onClick={() => setMappingFolder(folder)}
+                          className="h-8 w-8"
+                        >
+                          <FolderTree className="h-3.5 w-3.5" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>将子文件夹映射到歌单</TooltipContent>
+                    </Tooltip>
+
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant="icon"
                           aria-label={`重新扫描 ${folder.name}`}
                           disabled={progress.importing}
                           onClick={() => void handleRescan(folder)}
@@ -241,6 +258,8 @@ export function LocalFoldersSection({
           </div>
         </TooltipProvider>
       )}
+
+      <MapFolderToPlaylistsDialog folder={mappingFolder} onClose={() => setMappingFolder(null)} />
 
       <ConfirmDialog
         open={pendingRemove !== null}
