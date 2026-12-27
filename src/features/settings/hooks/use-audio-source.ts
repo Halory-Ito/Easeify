@@ -1,3 +1,4 @@
+import { ONLINE_QUALITY_META } from "@/features/netease/utils/audio-levels";
 import { useCallback, useEffect, useState } from "react";
 import { NETEASE_AUDIO_LEVELS, type NeteaseAudioLevel } from "@/lib/netease";
 
@@ -6,16 +7,10 @@ export interface AudioSourceSettings {
   preferLocal: boolean;
 }
 
-export const AUDIO_QUALITY_OPTIONS: ReadonlyArray<{
-  value: NeteaseAudioLevel;
-  label: string;
-}> = [
-  { value: "standard", label: "标准" },
-  { value: "exhigh", label: "极高" },
-  { value: "lossless", label: "无损" },
-  { value: "hires", label: "Hi-Res" },
-];
-
+export const AUDIO_QUALITY_OPTIONS = NETEASE_AUDIO_LEVELS.map((value) => ({
+  value,
+  label: ONLINE_QUALITY_META[value].label,
+}));
 const STORAGE_KEY = "easeify:audio-source-settings";
 const CHANGE_EVENT = "easeify:audio-source-settings-change";
 

@@ -1,3 +1,5 @@
+import { QualityBadge } from "@/features/local-music/components/QualityBadge";
+import { cloudQuality } from "@/features/netease/utils/online-track";
 import { Check, Music2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { LoadingIndicator } from "@/components/ui/LoadingIndicator";
@@ -59,6 +61,7 @@ export function MusicCloudPicker({
               {song.artists.join(" / ")}
             </span>
           </span>
+          <QualityBadge quality={cloudQuality(song.cloudFile)} />
           {selected.has(song.id) && <Check className="size-4 text-brand" />}
         </Button>
       ))}

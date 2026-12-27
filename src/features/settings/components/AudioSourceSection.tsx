@@ -8,7 +8,13 @@ import {
   type AudioSourceSettings,
 } from "@/features/settings/hooks/use-audio-source";
 import type { NeteaseAudioLevel } from "@/lib/netease";
-import { cn } from "@/lib/utils";
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
+} from "@/components/ui/select";
 
 export interface AudioSourceSectionProps {
   settings: AudioSourceSettings;
@@ -36,6 +42,7 @@ export function AudioSourceSection({
                 </Button>
               </TooltipTrigger>
               <TooltipContent className="max-w-[min(20rem,85vw)] rounded-[var(--radius-overlay)] px-3 py-2 leading-relaxed">
+                优先使用所选音质，歌曲不支持时自动回退。播放器显示实际播放音质。
                 {hasCookie
                   ? "当前使用网易云音乐作为在线音源，复用已配置的 MUSIC_U Cookie 解锁完整曲库与高音质。"
                   : "当前使用网易云音乐作为在线音源；未配置 Cookie 时仅可试听部分歌曲，配置 MUSIC_U Cookie 后可解锁完整曲库与高音质。"}
@@ -44,30 +51,21 @@ export function AudioSourceSection({
           </TooltipProvider>
         </div>
 
-        <div
-          role="group"
-          aria-label="在线音质"
-          className="flex flex-wrap gap-1 rounded-[var(--radius-control)] bg-bg-interactive p-1"
+        <Select
+          value={settings.quality}
+          onValueChange={(value) => onChangeQuality(value as NeteaseAudioLevel)}
         >
-          {AUDIO_QUALITY_OPTIONS.map((option) => {
-            const active = settings.quality === option.value;
-            return (
-              <Button
-                key={option.value}
-                aria-pressed={active}
-                onClick={() => onChangeQuality(option.value)}
-                className={cn(
-                  "px-3 py-1.5 text-[0.8125rem]",
-                  active
-                    ? "bg-brand text-on-brand hover:bg-brand"
-                    : "bg-transparent font-medium text-text-secondary hover:bg-bg-card-elevated hover:text-text-base",
-                )}
-              >
+          <SelectTrigger aria-label="在线音质" className="w-[220px] text-[0.8125rem] font-medium">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {AUDIO_QUALITY_OPTIONS.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
                 {option.label}
-              </Button>
-            );
-          })}
-        </div>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
 
       <div className="flex items-center justify-between gap-4 pt-1">

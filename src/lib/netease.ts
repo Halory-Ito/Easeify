@@ -11,6 +11,7 @@ import type {
   NeteaseTrackUrlResult,
   NeteaseUserPlaylistItem,
   NeteaseUserPlaylistsPage,
+  NeteaseUserProfileDTO,
 } from "@/lib/netease-core/types";
 import { NETEASE_AUDIO_LEVELS } from "@/lib/netease-core/types";
 import { assertServerPayload, isRecord } from "@/lib/server-fn-guard";
@@ -25,6 +26,7 @@ import {
   getNeteaseTrackQualitiesFn,
   getNeteaseTrackUrlFn,
   getUserPlaylistsFn,
+  getUserProfileFn,
   reportListeningFn,
   searchNeteaseAlbumsFn,
   searchNeteaseArtistsFn,
@@ -45,6 +47,7 @@ export type {
   NeteaseTrackUrlResult,
   NeteaseUserPlaylistItem,
   NeteaseUserPlaylistsPage,
+  NeteaseUserProfileDTO,
 };
 
 export interface NeteaseTransport {
@@ -82,7 +85,7 @@ export interface NeteaseTransport {
   ): Promise<NeteaseTrackQualityOption[]>;
   downloadTrack(
     trackId: string,
-    options?: { level?: NeteaseAudioLevel; cookie?: string; signal?: AbortSignal },
+    options?: { level?: NeteaseAudioLevel; cookie?: string; cloud?: boolean; signal?: AbortSignal },
   ): Promise<Response>;
   getPlaylist(playlistId: string, cookie?: string): Promise<NeteasePlaylistDTO | null>;
   getUserPlaylists(params: {
@@ -91,6 +94,7 @@ export interface NeteaseTransport {
   }): Promise<NeteaseUserPlaylistsPage | null>;
   getMusicCloud(params: { cookie: string; offset: number }): Promise<NeteaseMusicCloudPage | null>;
   getHomeRecommendations(cookie: string): Promise<NeteaseHomeRecommendations | null>;
+  getUserProfile(cookie: string): Promise<NeteaseUserProfileDTO | null>;
   reportListening(params: { id: string; time: number; cookie: string }): Promise<boolean>;
 }
 
@@ -171,6 +175,7 @@ const serverFnNeteaseTransport: NeteaseTransport = {
     downloadNeteaseTrackFn({
       data: {
         trackId,
+        cloud: options?.cloud,
         level: options?.level ?? "exhigh",
         cookie: options?.cookie || undefined,
       },
@@ -199,6 +204,12 @@ const serverFnNeteaseTransport: NeteaseTransport = {
       await getHomeRecommendationsFn({ data: { cookie } }),
       (v): v is NeteaseHomeRecommendations | null =>
         v === null || (isRecord(v) && ("radar" in v || "daily" in v)),
+    ),
+  getUserProfile: async (cookie) =>
+    assertServerPayload(
+      await getUserProfileFn({ data: { cookie } }),
+      (v): v is NeteaseUserProfileDTO | null =>
+        v === null || (isRecord(v) && typeof v.uid === "string" && typeof v.nickname === "string"),
     ),
   reportListening: async ({ id, time, cookie }) =>
     Boolean(await reportListeningFn({ data: { id, time, cookie } })),

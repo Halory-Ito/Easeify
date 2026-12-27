@@ -1,7 +1,20 @@
-export const NETEASE_AUDIO_LEVELS = ["standard", "exhigh", "lossless", "hires"] as const;
+import type { CloudFile } from "./cloud";
+export const NETEASE_AUDIO_LEVELS = [
+  "standard",
+  "higher",
+  "exhigh",
+  "lossless",
+  "hires",
+  "jyeffect",
+  "sky",
+  "dolby",
+  "vivid",
+  "jymaster",
+] as const;
 export type NeteaseAudioLevel = (typeof NETEASE_AUDIO_LEVELS)[number];
 
 export interface NeteaseTrackDTO {
+  cloudFile?: CloudFile;
   id: string;
   title: string;
   artists: string[];
@@ -55,6 +68,7 @@ export interface NeteaseLyricsDTO {
 }
 
 export interface NeteaseTrackQualityOption {
+  cloudFile?: CloudFile;
   level: NeteaseAudioLevel;
   playable: boolean;
   downloadable?: boolean;
@@ -82,4 +96,19 @@ export interface NeteaseMusicCloudPage {
 export interface NeteaseHomeRecommendations {
   radar: NeteaseTrackDTO[] | null;
   daily: NeteaseTrackDTO[] | null;
+}
+
+export interface NeteaseUserProfileDTO {
+  uid: string;
+  nickname: string;
+  avatarUrl?: string;
+  backgroundUrl?: string;
+  signature?: string;
+  level?: number;
+  listenSongs?: number;
+}
+
+export function normalizeNeteaseAudioLevel(raw?: string): NeteaseAudioLevel | null {
+  const key = raw?.trim().toLowerCase();
+  return NETEASE_AUDIO_LEVELS.find((level) => level === key) ?? null;
 }

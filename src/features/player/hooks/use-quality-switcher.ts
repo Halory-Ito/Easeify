@@ -9,37 +9,10 @@ import { useAudioSourceSettings } from "@/features/settings/hooks/use-audio-sour
 import { type AudioQualityTier, getEaseifyDb, type Track } from "@/lib/db/db";
 import type { NeteaseAudioLevel } from "@/lib/netease";
 
-export interface OnlineQualityOption {
-  level: NeteaseAudioLevel;
-  label: string;
-  badge: string;
-  tier: AudioQualityTier;
-  playable: boolean;
-}
-
-const ONLINE_QUALITY_META: Record<
-  NeteaseAudioLevel,
-  Omit<OnlineQualityOption, "level" | "playable">
-> = {
-  hires: { label: "Hi-Res", badge: "Hi-Res", tier: "hi-res" },
-  lossless: { label: "无损", badge: "SQ", tier: "lossless" },
-  exhigh: { label: "极高", badge: "HQ", tier: "hq" },
-  standard: { label: "标准", badge: "STD", tier: "standard" },
-};
-
-export const DEFAULT_ONLINE_QUALITY_CHOICES: ReadonlyArray<OnlineQualityOption> = (
-  ["hires", "lossless", "exhigh", "standard"] as const
-).map((level) => ({
-  level,
-  ...ONLINE_QUALITY_META[level],
-  playable: true,
-}));
-
-function fallbackOnlineBadge(level: NeteaseAudioLevel): { label: string; tier: AudioQualityTier } {
-  const meta = ONLINE_QUALITY_META[level];
-  return meta ? { label: meta.badge, tier: meta.tier } : { label: "HQ", tier: "hq" };
-}
-
+import {
+  playbackQualityChoices,
+  type OnlineQualityOption,
+} from "@/features/netease/utils/audio-levels";
 export function useQualitySwitcher(open = false) {
   const currentTrack = usePlayerStore(selectCurrentTrack);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
@@ -76,39 +49,10 @@ export function useQualitySwitcher(open = false) {
 
   const onlineOptions = useMemo<OnlineQualityOption[]>(() => {
     if (!onlineMatchId) return [];
-    const available = qualitiesQuery.data;
-    if (available && available.length > 0) {
-      return available.map((item) => ({
-        level: item.level,
-        ...ONLINE_QUALITY_META[item.level],
-        playable: item.playable,
-      }));
-    }
-    if (qualitiesQuery.isPending || qualitiesQuery.isFetching) return [];
-    return DEFAULT_ONLINE_QUALITY_CHOICES.map((item) => ({
-      ...item,
-      playable: currentTrack?.source === "netease" && activeOnlineLevel === item.level,
-    }));
-  }, [
-    onlineMatchId,
-    qualitiesQuery.data,
-    qualitiesQuery.isPending,
-    qualitiesQuery.isFetching,
-    currentTrack?.source,
-    activeOnlineLevel,
-  ]);
+    return playbackQualityChoices(qualitiesQuery.data, activeOnlineLevel);
+  }, [onlineMatchId, qualitiesQuery.data, activeOnlineLevel]);
 
-  const effectiveOnlineLevel = useMemo<NeteaseAudioLevel | null>(() => {
-    if (currentTrack?.source !== "netease") return null;
-    if (activeOnlineLevel && onlineOptions.some((item) => item.level === activeOnlineLevel)) {
-      return activeOnlineLevel;
-    }
-    const matchingSelected = onlineOptions.find(
-      (item) => item.level === audioSource.quality && item.playable,
-    );
-    if (matchingSelected) return matchingSelected.level;
-    return onlineOptions.find((item) => item.playable)?.level ?? audioSource.quality;
-  }, [currentTrack?.source, activeOnlineLevel, onlineOptions, audioSource.quality]);
+  const effectiveOnlineLevel = onlineMatchId ? activeOnlineLevel : null;
 
   const resolvedQuality =
     activeQuality ??
@@ -120,10 +64,10 @@ export function useQualitySwitcher(open = false) {
       return { label: resolvedQuality.badge, tier: resolvedQuality.tier };
     }
     if (currentTrack.source === "netease") {
-      return fallbackOnlineBadge(audioSource.quality);
+      return { label: "音质", tier: "standard" };
     }
     return { label: "本地", tier: "standard" };
-  }, [currentTrack, resolvedQuality, audioSource.quality]);
+  }, [currentTrack, resolvedQuality]);
 
   const selectLocalVariant = useCallback(
     (variant: Track) => {
@@ -180,7 +124,9 @@ export function useQualitySwitcher(open = false) {
     onlineQualitiesLoading: Boolean(
       onlineMatchId &&
       shouldProbeQualities &&
-      (qualitiesQuery.isPending || qualitiesQuery.isFetching),
+      !qualitiesQuery.data &&
+      !activeOnlineLevel &&
+      qualitiesQuery.isPending,
     ),
     effectiveOnlineLevel,
     canSwitch,

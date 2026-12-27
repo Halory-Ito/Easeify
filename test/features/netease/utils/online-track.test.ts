@@ -72,6 +72,17 @@ describe("online-track helpers", () => {
         level: "jymaster",
         format: "FLAC",
       }),
-    ).toBe("hires");
+    ).toBe("jymaster");
   });
+});
+
+it("shows only confirmed audio quality and handles downgraded streams", () => {
+  const url = "https://m701.music.126.net/demo.mp3";
+  expect(resolveOnlineAudioLevel({ url })).toBeNull();
+  expect(buildOnlineAudioQuality({ url })).toBeUndefined();
+  expect(resolveOnlineAudioLevel({ url, level: "lossless", format: "MP3", bitrateKbps: 320 })).toBe(
+    "exhigh",
+  );
+  expect(resolveOnlineAudioLevel({ url, format: "MP3", bitrateKbps: 192 })).toBe("higher");
+  expect(resolveOnlineAudioLevel({ url, format: "FLAC" })).toBe("lossless");
 });

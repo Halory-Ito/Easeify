@@ -1,10 +1,12 @@
+import { scheduleAutoScrapeForTracks } from "@/features/scraper/utils/auto-scrape-runner";
+import { cloudQuality } from "@/features/netease/utils/online-track";
 import { useInfiniteQuery, useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useNeteaseSession } from "@/features/netease/hooks/use-home-recommendations";
 import { getEaseifyDb } from "@/lib/db/db";
 import { neteaseClient } from "@/lib/netease";
 import { getFreshnessPolicy } from "@/lib/query-freshness";
-import { appendImportedTracks } from "./append-imported-tracks";
+import { appendImportedTrackIds } from "./append-imported-tracks";
 
 export function useMusicCloud(enabled: boolean, close: () => void) {
   const { cookie, ready, sessionId } = useNeteaseSession();
@@ -46,12 +48,21 @@ export function useMusicCloud(enabled: boolean, close: () => void) {
             createdAt: now,
             updatedAt: now,
           });
-        const count = await appendImportedTracks(db, id, tracks, now);
-        if (count) await db.playlists.update(id, { updatedAt: now });
-        return count;
+        const added = await appendImportedTrackIds(db, id, tracks, now);
+        const updates = tracks.flatMap((song) => {
+          const audioQuality = cloudQuality(song.cloudFile);
+          return audioQuality ? [{ key: "netease:" + song.id, changes: { audioQuality } }] : [];
+        });
+        if (updates.length) await db.tracks.bulkUpdate(updates);
+        if (added.length) await db.playlists.update(id, { updatedAt: now });
+        const records = await db.tracks.bulkGet(added);
+        return { count: added.length, tracks: records.filter((track) => track !== undefined) };
       });
     },
-    onSuccess(count) {
+    onSuccess({ count, tracks }) {
+      void scheduleAutoScrapeForTracks(tracks, { silent: false }).catch(() =>
+        toast.error("云盘歌曲自动刮削失败，可在歌曲菜单中重试"),
+      );
       toast.success(count ? `已向音乐云盘歌单添加 ${count} 首歌曲` : "所选歌曲均已导入");
       close();
     },

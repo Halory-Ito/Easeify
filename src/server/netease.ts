@@ -200,7 +200,16 @@ export const getNeteaseTrackQualitiesFn = createServerFn({ method: "POST" })
         loadNeteaseApi(),
         import("./netease-online"),
       ]);
-      if (data.download) return await scanDownloadQualities(api, data);
+      if (data.download) {
+        const { getCloudFile } = await import("@/lib/netease-core/cloud");
+        const [cloudFile, options] = await Promise.all([
+          getCloudFile(api, data).catch(() => undefined),
+          scanDownloadQualities(api, data).catch(() => []),
+        ]);
+        return cloudFile
+          ? [...options, { level: cloudFile.level, cloudFile, playable: false, downloadable: true }]
+          : options;
+      }
       return await scanPlaybackQualities(api, data);
     } catch {
       return [];
@@ -208,13 +217,17 @@ export const getNeteaseTrackQualitiesFn = createServerFn({ method: "POST" })
   });
 
 export const downloadNeteaseTrackFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) => trackUrlInputSchema.parse(input))
+  .validator((input: unknown) =>
+    trackUrlInputSchema.extend({ cloud: z.boolean().optional() }).parse(input),
+  )
   .handler(async ({ data }): Promise<Response> => {
     const [api, { resolveNeteaseTrackUrl }] = await Promise.all([
       loadNeteaseApi(),
       import("./netease-online"),
     ]);
-    const resolved = await resolveNeteaseTrackUrl(api, data, "download");
+    const resolved = data.cloud
+      ? await (await import("@/lib/netease-core/cloud")).resolveCloudDownload(api, data)
+      : await resolveNeteaseTrackUrl(api, data, "download");
     if (!resolved.url) {
       return Response.json(
         { error: "无法确认所选音质的完整音频，已停止下载。请检查账号权限或选择其他音质" },
@@ -337,3 +350,26 @@ export const getHomeRecommendationsFn = createServerFn({ method: "POST" })
       }
     },
   );
+
+export const getUserProfileFn = createServerFn({ method: "POST" })
+  .validator((input: unknown) =>
+    z
+      .object({
+        cookie: z
+          .string()
+          .max(16384)
+          .regex(/^MUSIC_U=[^;\s]+$/),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data }) => {
+    try {
+      const [api, { loadUserProfile }] = await Promise.all([
+        loadNeteaseApi(),
+        import("@/lib/netease-core/profile"),
+      ]);
+      return await loadUserProfile(api, data.cookie);
+    } catch {
+      throw new Error("暂时无法获取网易云用户信息");
+    }
+  });

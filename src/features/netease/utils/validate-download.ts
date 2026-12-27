@@ -4,7 +4,7 @@ export class DownloadQualityError extends Error {}
 
 export function validateDownload(
   bytes: Uint8Array,
-  level: NeteaseAudioLevel,
+  level: NeteaseAudioLevel | "cloud",
   expectedSize: number,
 ) {
   if (expectedSize > 0 && bytes.length !== expectedSize) {

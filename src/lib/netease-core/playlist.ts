@@ -1,3 +1,4 @@
+import { cloudFileFields, cloudFileInfo } from "./cloud";
 import { z } from "zod";
 import { recommendationTracks } from "./recommendations";
 import type { NeteaseMusicCloudPage, NeteasePlaylistDTO, NeteaseUserPlaylistsPage } from "./types";
@@ -18,10 +19,10 @@ const cloudPage = z.object({
   count: z.number().optional(),
   hasMore: z.boolean().optional(),
   data: z.array(
-    z.object({
+    cloudFileFields.extend({
       songId: userId.optional(),
       songName: z.string().nullish(),
-      fileName: z.string().nullish(),
+
       artist: z.string().nullish(),
       album: z.string().nullish(),
       simpleSong: z.unknown().optional(),
@@ -55,6 +56,7 @@ export async function loadMusicCloud(
     return [
       {
         id,
+        cloudFile: cloudFileInfo(row),
         title,
         artists: song?.artists.length ? song.artists : row.artist ? [row.artist] : [],
         album: song?.album || row.album || "",

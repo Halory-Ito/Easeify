@@ -29,6 +29,14 @@ export async function appendImportedTracks(
   songs: NeteaseTrackDTO[],
   now: number,
 ) {
+  return (await appendImportedTrackIds(db, id, songs, now)).length;
+}
+export async function appendImportedTrackIds(
+  db: EaseifyDB,
+  id: string,
+  songs: NeteaseTrackDTO[],
+  now: number,
+) {
   const match = createImportMatcher(await db.tracks.where("source").equals("local").toArray());
   const existing = await db.playlistTracks.where("playlistId").equals(id).toArray();
   const members = await db.tracks.bulkGet(existing.map((link) => link.trackId));
@@ -38,14 +46,14 @@ export async function appendImportedTracks(
     .map((song) => match(toNeteaseTrack(song)));
   const items = new Map(tracks.map((track) => [track.id, track]));
   const links = albumLinks(id, [...items.keys()], existing, now);
-  if (!links.length) return 0;
+  if (!links.length) return [];
   await storeMissingOnlineTracks(
     db,
     items,
     links.map((link) => link.trackId),
   );
   await db.playlistTracks.bulkAdd(links);
-  return links.length;
+  return links.map((link) => link.trackId);
 }
 
 /**

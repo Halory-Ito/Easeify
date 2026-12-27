@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   NETEASE_AUDIO_LEVELS,
+  normalizeNeteaseAudioLevel,
   type NeteaseAlbumDTO,
   type NeteaseArtistDTO,
   type NeteaseAudioLevel,
@@ -10,7 +11,7 @@ import {
   type NeteaseTrackUrlResult,
 } from "./types";
 
-export { NETEASE_AUDIO_LEVELS };
+export { NETEASE_AUDIO_LEVELS, normalizeNeteaseAudioLevel };
 export type {
   NeteaseAudioLevel,
   NeteaseLyricsDTO,
@@ -288,7 +289,7 @@ export async function fetchNeteaseAlbumDetailTracks(
   return { album: albums[0] ?? null, tracks };
 }
 
-function parseTrackUrlItem(raw: unknown, fallbackLevel?: string): NeteaseTrackUrlResult | null {
+function parseTrackUrlItem(raw: unknown): NeteaseTrackUrlResult | null {
   const parsed = rawUrlItemSchema.safeParse(raw);
   if (!parsed.success) return null;
   const url = toSafeHttpsAudioUrl(parsed.data.url);
@@ -297,7 +298,7 @@ function parseTrackUrlItem(raw: unknown, fallbackLevel?: string): NeteaseTrackUr
   const isTrial = Boolean(trial && trial.end > trial.start);
   return {
     url,
-    level: parsed.data.level || fallbackLevel,
+    level: parsed.data.level,
     format: parsed.data.type ? parsed.data.type.toUpperCase() : undefined,
     bitrateKbps:
       typeof parsed.data.br === "number" && parsed.data.br > 0
@@ -310,14 +311,16 @@ function parseTrackUrlItem(raw: unknown, fallbackLevel?: string): NeteaseTrackUr
   };
 }
 
-const BITRATE_BY_LEVEL: Record<NeteaseAudioLevel, number> = {
+const BITRATE_BY_LEVEL: Partial<Record<NeteaseAudioLevel, number>> = {
   standard: 128_000,
+  higher: 192_000,
   exhigh: 320_000,
   lossless: 999_000,
   hires: 1_999_000,
 };
 
 function fallbackLevelsFor(level: NeteaseAudioLevel): NeteaseAudioLevel[] {
+  if (!BITRATE_BY_LEVEL[level]) return [level, ...fallbackLevelsFor("hires")];
   const idx = NETEASE_AUDIO_LEVELS.indexOf(level);
   if (idx <= 0) return [level];
   return NETEASE_AUDIO_LEVELS.slice(0, idx + 1).reverse();
@@ -345,12 +348,12 @@ export async function resolveNeteaseTrackUrl(
         });
         const list = Array.isArray(res.body?.data) ? res.body.data : [];
         if (list.length) receivedResponse = true;
-        const parsed = parseTrackUrlItem(list[0], strict ? undefined : candidateLevel);
+        const parsed = parseTrackUrlItem(list[0]);
         if (
           strict &&
           parsed &&
           (parsed.isTrial ||
-            parsed.level !== params.level ||
+            normalizeNeteaseAudioLevel(parsed.level) !== params.level ||
             ((params.level === "hires" || params.level === "lossless") && parsed.format !== "FLAC"))
         ) {
           return { url: null };
@@ -367,11 +370,11 @@ export async function resolveNeteaseTrackUrl(
     try {
       const res = await api.song_url({
         id: params.trackId,
-        br: BITRATE_BY_LEVEL[params.level],
+        br: BITRATE_BY_LEVEL[params.level] ?? BITRATE_BY_LEVEL.hires,
         cookie,
       });
       const list = Array.isArray(res.body?.data) ? res.body.data : [];
-      const parsed = parseTrackUrlItem(list[0], params.level);
+      const parsed = parseTrackUrlItem(list[0]);
       if (parsed) return parsed;
     } catch {
       // Return empty result below.
@@ -507,61 +510,42 @@ export async function fetchNeteaseLyrics(
   };
 }
 
-const LEVEL_RANK: Record<string, number> = {
-  none: 0,
-  standard: 1,
-  higher: 1,
-  exhigh: 2,
-  lossless: 3,
-  hires: 4,
-  jyeffect: 4,
-  sky: 4,
-  dolby: 4,
-  vivid: 4,
-  jymaster: 4,
-};
-
 const RANK_BY_LEVEL: Record<NeteaseAudioLevel, number> = {
   standard: 1,
+  higher: 1.5,
   exhigh: 2,
   lossless: 3,
   hires: 4,
+  jyeffect: 5,
+  sky: 5,
+  dolby: 5,
+  vivid: 5,
+  jymaster: 5,
 };
-
 function rankFromLevel(level: unknown): number | null {
   if (typeof level !== "string") return null;
   const key = level.trim().toLowerCase();
-  return Object.hasOwn(LEVEL_RANK, key) ? LEVEL_RANK[key] : null;
+  if (key === "none") return 0;
+  const normalized = normalizeNeteaseAudioLevel(key);
+  return normalized ? RANK_BY_LEVEL[normalized] : null;
 }
 
 function rankFromBitrate(br: unknown): number | null {
   if (typeof br !== "number" || !Number.isFinite(br)) return null;
   if (br <= 0) return 0;
-  if (br < 320_000) return 1;
+  if (br < 192_000) return 1;
+  if (br < 320_000) return 1.5;
   if (br < 999_000) return 2;
   if (br <= 999_000) return 3;
   return 4;
 }
 
-export function normalizeNeteaseAudioLevel(raw?: string): NeteaseAudioLevel | null {
-  if (!raw) return null;
-  const key = raw.trim().toLowerCase();
-  if (
-    key === "hires" ||
-    key === "jymaster" ||
-    key === "jyeffect" ||
-    key === "sky" ||
-    key === "vivid"
-  ) {
-    return "hires";
-  }
-  if (key === "lossless") return "lossless";
-  if (key === "exhigh") return "exhigh";
-  if (key === "standard" || key === "higher") return "standard";
-  return null;
-}
-
 interface RawSongQualityFields {
+  jyeffect?: unknown;
+  sky?: unknown;
+  dolby?: unknown;
+  vivid?: unknown;
+  jymaster?: unknown;
   l?: unknown;
   m?: unknown;
   h?: unknown;
@@ -602,9 +586,8 @@ export function parseTrackQualityOptions(
   if (hasHr) supported.push("hires");
   if (hasSq) supported.push("lossless");
   if (hasHq) supported.push("exhigh");
+  if (song?.m || musicDetail?.m || maxSongRank >= 1.5) supported.push("higher");
   if (hasStd) supported.push("standard");
-
-  if (supported.length === 0) return [];
 
   const userPlayRank =
     rankFromLevel(privilege?.playMaxBrLevel) ??
@@ -612,13 +595,28 @@ export function parseTrackQualityOptions(
     rankFromBitrate(privilege?.pl) ??
     maxSongRank;
 
+  const downloadMax = rankFromLevel(privilege?.downloadMaxBrLevel);
+  const downloadLevel = rankFromLevel(privilege?.dlLevel);
+  const bitrateRank = rankFromBitrate(privilege?.dl);
+  // Legacy bitrate fields cannot identify spatial mixes or masters.
   const limits = [
-    rankFromLevel(privilege?.downloadMaxBrLevel),
-    rankFromLevel(privilege?.dlLevel),
-    rankFromBitrate(privilege?.dl),
+    downloadMax,
+    downloadLevel,
+    bitrateRank === 4 && (downloadMax === 5 || downloadLevel === 5) ? null : bitrateRank,
   ].filter((rank): rank is number => rank !== null);
   const downloadRank = limits.length ? Math.min(...limits) : 0;
 
+  // Spatial mixes and masters are independent variants. Verify each with the URL probe.
+  for (const level of ["jyeffect", "sky", "dolby", "vivid", "jymaster"] as const) {
+    if (
+      maxSongRank === 5 ||
+      userPlayRank === 5 ||
+      downloadRank === 5 ||
+      song?.[level] ||
+      musicDetail?.[level]
+    )
+      supported.unshift(level);
+  }
   return supported.map((level) => ({
     downloadable: downloadRank >= RANK_BY_LEVEL[level],
     level,

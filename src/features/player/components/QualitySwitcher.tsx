@@ -87,7 +87,12 @@ export function QualitySwitcher() {
         </Button>
       </PopoverTrigger>
 
-      <PopoverContent side="top" align="end" sideOffset={10} className="w-[216px] p-1.5">
+      <PopoverContent
+        side="top"
+        align="end"
+        sideOffset={10}
+        className="max-h-[min(70vh,var(--radix-popover-content-available-height))] w-[216px] overflow-y-auto p-1.5"
+      >
         <div className="space-y-1">
           {localVariants.length > 0 ? (
             <div className="space-y-0.5">

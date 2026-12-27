@@ -33,7 +33,14 @@ export function useOnlineLyricsSync(track: Track | null, enabled: boolean) {
         yrc: fetched.yrc,
         updatedAt: Date.now(),
       };
-      await db?.lyrics.put(record);
+      if (db)
+        return db.transaction("rw", db.lyrics, async () => {
+          // Do not overwrite lyrics scraped while the online request was in flight.
+          const latest = await db.lyrics.get(trackId);
+          if (latest?.lrc) return latest;
+          await db.lyrics.put(record);
+          return record;
+        });
       return record;
     },
     ...getFreshnessPolicy("STATIC"),

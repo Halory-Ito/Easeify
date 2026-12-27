@@ -10,7 +10,15 @@ it("reads cloud metadata, falls back to upload fields and advances by raw page l
         count: 54,
         data: [
           { songId: 1, simpleSong: { id: 1, name: "A", dt: 123000, ar: [{ name: "Artist" }] } },
-          { songId: 2, songName: "B", artist: "Singer", album: "Album", simpleSong: null },
+          {
+            songId: 2,
+            fileName: "B.mp3",
+            bitrate: 320,
+            songName: "B",
+            artist: "Singer",
+            album: "Album",
+            simpleSong: null,
+          },
           { fileName: "missing id" },
         ],
       },
@@ -22,7 +30,13 @@ it("reads cloud metadata, falls back to upload fields and advances by raw page l
     next: 53,
     tracks: [
       { id: "1", title: "A", durationSec: 123 },
-      { id: "2", title: "B", artists: ["Singer"], album: "Album" },
+      {
+        id: "2",
+        cloudFile: { level: "exhigh", format: "MP3", bitrateKbps: 320 },
+        title: "B",
+        artists: ["Singer"],
+        album: "Album",
+      },
     ],
   });
   expect(

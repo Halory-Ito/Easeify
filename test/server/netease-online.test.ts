@@ -200,7 +200,7 @@ describe("parseTrackQualityOptions & fetchNeteaseTrackQualities", () => {
       dl: 999000,
     };
     const options = parseTrackQualityOptions({}, rights);
-    expect(options.map((item) => item.downloadable)).toEqual([false, true, true, true]);
+    expect(options.map((item) => item.downloadable)).toEqual([false, true, true, true, true]);
     expect(options.every((item) => item.playable)).toBe(true);
     expect(
       parseTrackQualityOptions({}, { ...rights, dl: 0 }).some((item) => item.downloadable),
@@ -216,6 +216,7 @@ describe("parseTrackQualityOptions & fetchNeteaseTrackQualities", () => {
     expect(options).toEqual([
       { level: "lossless", downloadable: false, playable: false },
       { level: "exhigh", downloadable: false, playable: true },
+      { level: "higher", downloadable: false, playable: true },
       { level: "standard", downloadable: false, playable: true },
     ]);
   });
@@ -247,9 +248,14 @@ describe("parseTrackQualityOptions & fetchNeteaseTrackQualities", () => {
     });
 
     expect(options).toEqual([
-      { level: "hires", downloadable: false, playable: true },
+      ...["jymaster", "vivid", "dolby", "sky", "jyeffect", "hires"].map((level) => ({
+        level,
+        downloadable: false,
+        playable: true,
+      })),
       { level: "lossless", downloadable: false, playable: true },
       { level: "exhigh", downloadable: false, playable: true },
+      { level: "higher", downloadable: false, playable: true },
       { level: "standard", downloadable: false, playable: true },
     ]);
   });
@@ -262,6 +268,7 @@ describe("parseTrackQualityOptions & fetchNeteaseTrackQualities", () => {
 
     expect(options).toEqual([
       { level: "exhigh", downloadable: false, playable: false },
+      { level: "higher", downloadable: false, playable: false },
       { level: "standard", downloadable: false, playable: false },
     ]);
   });
@@ -438,9 +445,10 @@ it("finishes all eligible checks before listing downloads and rejects downgraded
   expect(vi.mocked(api.song_url_v1).mock.calls.map(([arg]) => arg?.level)).toEqual([
     "lossless",
     "exhigh",
+    "higher",
     "standard",
   ]);
-  expect(result.map((x) => x.downloadable)).toEqual([false, false, false, true]);
+  expect(result.map((x) => x.downloadable)).toEqual([false, false, false, true, true]);
   expect(JSON.stringify(result)).not.toContain("https:");
 });
 
@@ -494,12 +502,14 @@ describe("scanPlaybackQualities", () => {
       "hires",
       "lossless",
       "exhigh",
+      "higher",
       "standard",
     ]);
     expect(result.map((x) => ({ level: x.level, playable: x.playable }))).toEqual([
       { level: "hires", playable: false },
       { level: "lossless", playable: false },
       { level: "exhigh", playable: false },
+      { level: "higher", playable: false },
       { level: "standard", playable: true },
     ]);
     expect(JSON.stringify(result)).not.toContain("https:");
@@ -531,7 +541,73 @@ describe("scanPlaybackQualities", () => {
       { level: "hires", playable: false },
       { level: "lossless", playable: false },
       { level: "exhigh", playable: false },
+      { level: "higher", playable: false },
       { level: "standard", playable: true },
     ]);
   });
+});
+
+it("checks all ten levels separately and rejects special mixes downgraded to Hi-Res", async () => {
+  const api: NeteaseOnlineApi = {
+    cloudsearch: vi.fn(),
+    lyric: vi.fn(),
+    song_detail: vi.fn(async () => ({
+      body: {
+        songs: [{}],
+        privileges: [
+          {
+            maxBrLevel: "jymaster",
+            playMaxBrLevel: "jymaster",
+            downloadMaxBrLevel: "jymaster",
+            dl: 1999000,
+          },
+        ],
+      },
+    })),
+    song_url_v1: vi.fn(async ({ level }) => ({
+      body: {
+        data: [
+          {
+            url: "https://m701.music.126.net/a.flac",
+            type: "flac",
+            level: level === "sky" ? "hires" : level,
+          },
+        ],
+      },
+    })),
+  };
+  const params = { trackId: "1", cookie: "MUSIC_U=test" };
+  const playback = await scanPlaybackQualities(api, params);
+  const downloads = await scanDownloadQualities(api, params);
+  expect(playback.map((item) => item.level)).toEqual([
+    "jymaster",
+    "vivid",
+    "dolby",
+    "sky",
+    "jyeffect",
+    "hires",
+    "lossless",
+    "exhigh",
+    "higher",
+    "standard",
+  ]);
+  expect(playback.filter((item) => !item.playable).map((item) => item.level)).toEqual(["sky"]);
+  expect(downloads.filter((item) => !item.downloadable).map((item) => item.level)).toEqual(["sky"]);
+});
+
+it("does not report the requested quality when the response omits the level", async () => {
+  const api: NeteaseOnlineApi = {
+    cloudsearch: vi.fn(),
+    lyric: vi.fn(),
+    song_url_v1: vi.fn(async () => ({
+      body: { data: [{ url: "https://m701.music.126.net/song.mp3", type: "mp3", br: 128000 }] },
+    })),
+  };
+  const stream = await resolveNeteaseTrackUrl(api, {
+    trackId: "123",
+    level: "lossless",
+    cookie: "MUSIC_U=test",
+  });
+  expect(stream.level).toBeUndefined();
+  expect(stream.bitrateKbps).toBe(128);
 });
