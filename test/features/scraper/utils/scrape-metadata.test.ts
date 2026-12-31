@@ -100,6 +100,16 @@ describe("metadata", () => {
     );
     expect(mock.lyrics).not.toHaveBeenCalled();
   });
+  it("drops stale providerTrackId when rematch is requested", async () => {
+    mock.get.mockResolvedValue({ ...track, onlineMatch: match, hasLyrics: true });
+    mock.fetch.mockResolvedValue({ match, lyrics: { lrc: "fresh" } });
+    await scrapeAndSaveTrack(track, {}, { preserveExisting: false, rematch: true });
+    expect(mock.fetch).toHaveBeenCalledWith(
+      expect.objectContaining({ providerTrackId: undefined }),
+      {},
+    );
+    expect(mock.lyrics).toHaveBeenCalledWith(expect.objectContaining({ lrc: "fresh" }));
+  });
   it("records repeated failures without keeping cookies", async () => {
     mock.old.mockResolvedValue({ attempts: 1 });
     mock.fetch.mockResolvedValue(null);

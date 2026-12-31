@@ -106,7 +106,7 @@ export function scrapeAndSaveAlbum(
 export function scrapeAndSaveTrack(
   track: Track,
   options: ScraperRequestOptions,
-  mode?: { preserveExisting?: boolean; providerTrackId?: string },
+  mode?: { preserveExisting?: boolean; providerTrackId?: string; rematch?: boolean },
 ) {
   return recorded(
     {
@@ -202,7 +202,7 @@ export interface ScrapeTrackSaveResult {
 async function saveTrack(
   track: Track,
   options: ScraperRequestOptions,
-  mode?: { preserveExisting?: boolean; providerTrackId?: string },
+  mode?: { preserveExisting?: boolean; providerTrackId?: string; rematch?: boolean },
 ): Promise<ScrapeTrackSaveResult | null> {
   const db = getEaseifyDb();
   if (!db) return null;
@@ -212,7 +212,8 @@ async function saveTrack(
   track = latest;
   const result = await scraperClient.scrapeTrackMetadata(
     {
-      providerTrackId: mode?.providerTrackId ?? track.onlineMatch?.providerId,
+      providerTrackId:
+        mode?.providerTrackId ?? (mode?.rematch ? undefined : track.onlineMatch?.providerId),
       title: track.title,
       artists: track.artists,
       album: track.album,

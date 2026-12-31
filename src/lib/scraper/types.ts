@@ -116,6 +116,11 @@ export interface MetadataScraperAdapter {
     options?: { cookie?: string },
   ): Promise<ScrapedTrackMatch[]>;
 
+  matchTrack?(
+    query: TrackScrapeQuery,
+    options?: { cookie?: string },
+  ): Promise<ScrapedTrackMatch | null>;
+
   getTrackDetail(id: string, options?: { cookie?: string }): Promise<ScrapedTrackMatch | null>;
 
   getTrackLyrics(

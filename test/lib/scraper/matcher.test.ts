@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
+  isMeaningfulAlbum,
+  isMeaningfulArtist,
   normalizeMatchText,
   pickBestCandidate,
   scoreAlbumCandidate,
@@ -63,5 +65,30 @@ describe("scraper matcher", () => {
     );
     expect(picked?.item.id).toBe("2");
     expect(pickBestCandidate([{ id: "1", score: 20 }], (i) => i.score, 35)).toBeNull();
+  });
+
+  it("ignores placeholder artist/album tags and matches track aliases or translations", () => {
+    expect(isMeaningfulArtist("未知艺术家")).toBe(false);
+    expect(isMeaningfulArtist("Various Artists")).toBe(false);
+    expect(isMeaningfulArtist("松本文紀")).toBe(true);
+    expect(isMeaningfulAlbum("未知专辑")).toBe(false);
+    expect(isMeaningfulAlbum("ATRI OST")).toBe(true);
+
+    const score = scoreTrackCandidate(
+      {
+        title: "亲爱的时光",
+        artists: ["未知艺术家"],
+        album: "未知专辑",
+        durationSec: 190,
+      },
+      {
+        title: "Dear Moments",
+        translations: ["亲爱的时光"],
+        artists: ["松本文紀"],
+        album: "ATRI OST",
+        durationSec: 190,
+      },
+    );
+    expect(score).toBeGreaterThanOrEqual(90);
   });
 });

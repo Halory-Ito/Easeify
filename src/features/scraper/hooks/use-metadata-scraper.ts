@@ -173,7 +173,7 @@ export function useScrapeTrackMutation() {
             provider: settings.provider,
             cookie: getActiveNeteaseCookie(settings) || undefined,
           },
-          { preserveExisting: false },
+          { preserveExisting: false, rematch: true },
         );
 
         if (!result) {

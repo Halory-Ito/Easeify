@@ -1,5 +1,17 @@
 import type { AlbumScrapeQuery, TrackScrapeQuery } from "@/lib/scraper/types";
 
+const PLACEHOLDER_ARTISTS = new Set([
+  "未知艺术家",
+  "未知歌手",
+  "unknown",
+  "unknown artist",
+  "various artists",
+  "v.a.",
+  "va",
+]);
+
+const PLACEHOLDER_ALBUMS = new Set(["未知专辑", "unknown", "unknown album"]);
+
 /**
  * Normalizes track / artist / album names for resilient cross-source matching
  * (NFKC folding, case-insensitive, strips punctuation & whitespace noise).
@@ -12,6 +24,20 @@ export function normalizeMatchText(value: string): string {
     .replace(/[()[\]{}【】（）「」『』《》〈〉·•・\-_—–,:;!?'"`~.。，、！？]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+export function isMeaningfulArtist(value?: string | null): boolean {
+  if (!value) return false;
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  return !PLACEHOLDER_ARTISTS.has(trimmed.toLowerCase());
+}
+
+export function isMeaningfulAlbum(value?: string | null): boolean {
+  if (!value) return false;
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  return !PLACEHOLDER_ALBUMS.has(trimmed.toLowerCase());
 }
 
 function tokenize(normalized: string): string[] {
@@ -69,6 +95,19 @@ export function scoreArtistListSimilarity(
   return total / expected.length;
 }
 
+export function scoreTitleWithAliases(
+  expectedTitle: string,
+  candidateTitle: string,
+  aliases: string[] = [],
+): number {
+  let best = scoreNameSimilarity(expectedTitle, candidateTitle);
+  for (const alias of aliases) {
+    if (!alias.trim()) continue;
+    best = Math.max(best, scoreNameSimilarity(expectedTitle, alias) * 0.95);
+  }
+  return best;
+}
+
 export function scoreTrackCandidate(
   query: TrackScrapeQuery,
   candidate: {
@@ -76,16 +115,22 @@ export function scoreTrackCandidate(
     artists: string[];
     album: string;
     durationSec: number;
+    aliases?: string[];
+    translations?: string[];
   },
 ): number {
-  const titleSim = scoreNameSimilarity(query.title, candidate.title);
+  const titleSim = scoreTitleWithAliases(query.title, candidate.title, [
+    ...(candidate.aliases ?? []),
+    ...(candidate.translations ?? []),
+  ]);
 
-  const hasArtists = (query.artists?.filter((a) => a.trim().length > 0).length ?? 0) > 0;
+  const meaningfulArtists = (query.artists ?? []).filter((a) => isMeaningfulArtist(a));
+  const hasArtists = meaningfulArtists.length > 0;
   const artistSim = hasArtists
-    ? scoreArtistListSimilarity(query.artists ?? [], candidate.artists)
+    ? scoreArtistListSimilarity(meaningfulArtists, candidate.artists)
     : 0;
 
-  const hasAlbum = Boolean(query.album?.trim());
+  const hasAlbum = isMeaningfulAlbum(query.album);
   const albumSim = hasAlbum ? scoreNameSimilarity(query.album ?? "", candidate.album) : 0;
 
   const hasDuration =

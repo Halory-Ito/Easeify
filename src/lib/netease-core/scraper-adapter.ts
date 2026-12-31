@@ -1,8 +1,12 @@
 import { readSongInfo } from "@/lib/scraper/track-info";
 import {
+  isMeaningfulAlbum,
+  isMeaningfulArtist,
   pickBestCandidate,
   scoreAlbumCandidate,
   scoreArtistCandidate,
+  scoreArtistListSimilarity,
+  scoreTitleWithAliases,
   scoreTrackCandidate,
 } from "@/lib/scraper/matcher";
 import type {
@@ -33,6 +37,7 @@ export interface NeteaseScraperApiModule {
   cloudsearch: NeteaseScraperApiFn;
   artist_detail: NeteaseScraperApiFn;
   artist_desc: NeteaseScraperApiFn;
+  artist_album?: NeteaseScraperApiFn;
   album: NeteaseScraperApiFn;
   lyric: NeteaseScraperApiFn;
   lyric_new?: NeteaseScraperApiFn;
@@ -224,6 +229,154 @@ export function createNeteaseScraperAdapter(
     return Array.isArray(body?.result?.albums) ? body.result.albums : [];
   }
 
+  async function fetchArtistAlbumsRaw(
+    artistId: string,
+    cookie?: string,
+  ): Promise<{ albums: RawNeteaseAlbumRef[]; more: boolean }> {
+    const api = getNeteaseApi();
+    if (!api.artist_album) return { albums: [], more: false };
+    try {
+      const res = await api.artist_album({
+        id: artistId,
+        limit: 50,
+        offset: 0,
+        cookie,
+      });
+      const body = res.body as {
+        code?: number;
+        hotAlbums?: RawNeteaseAlbumRef[];
+        more?: boolean;
+      };
+      return {
+        albums: Array.isArray(body?.hotAlbums) ? body.hotAlbums : [],
+        more: Boolean(body?.more),
+      };
+    } catch {
+      return { albums: [], more: false };
+    }
+  }
+
+  function albumHasArtistId(album: RawNeteaseAlbumRef, artistId: string): boolean {
+    if (album.artist?.id !== undefined && String(album.artist.id) === artistId) return true;
+    return (album.artists ?? []).some(
+      (artist) => artist.id !== undefined && String(artist.id) === artistId,
+    );
+  }
+
+  function toScoredTrackMatch(
+    song: RawNeteaseSong,
+    query: TrackScrapeQuery,
+    fallbackAlbum?: RawNeteaseAlbumRef,
+  ): { match: ScrapedTrackMatch; titleSim: number } | null {
+    if (song.id === undefined || !song.name) return null;
+    const artists = extractArtistNames(song);
+    const albumRef = song.al ?? song.album ?? fallbackAlbum;
+    const album = albumRef?.name?.trim() || fallbackAlbum?.name?.trim() || "未知专辑";
+    const durationMs = typeof song.dt === "number" ? song.dt : (song.duration ?? 0);
+    const durationSec = durationMs > 0 ? Math.round(durationMs / 1000) : 0;
+    const aliases = song.alia ?? song.alias ?? [];
+    const translations = song.tns ?? song.transNames ?? [];
+    const titleSim = scoreTitleWithAliases(query.title, song.name, [...aliases, ...translations]);
+
+    const score = scoreTrackCandidate(query, {
+      title: song.name,
+      artists,
+      album,
+      durationSec,
+      aliases,
+      translations,
+    });
+
+    return {
+      titleSim,
+      match: {
+        provider: "netease",
+        providerId: String(song.id),
+        title: song.name.trim(),
+        artists,
+        album,
+        albumId:
+          albumRef?.id !== undefined
+            ? String(albumRef.id)
+            : fallbackAlbum?.id !== undefined
+              ? String(fallbackAlbum.id)
+              : undefined,
+        coverUrl: toHttpsUrl(albumRef?.picUrl ?? fallbackAlbum?.picUrl),
+        durationSec,
+        aliases,
+        translations,
+        score,
+      },
+    };
+  }
+
+  async function matchTrackInAlbum(
+    albumSummary: RawNeteaseAlbumRef,
+    query: TrackScrapeQuery,
+    minScore: number,
+    cookie?: string,
+  ): Promise<ScrapedTrackMatch | null> {
+    if (albumSummary.id === undefined) return null;
+    const api = getNeteaseApi();
+    try {
+      const res = await api.album({ id: String(albumSummary.id), cookie });
+      const body = res.body as { album?: RawNeteaseAlbumRef; songs?: RawNeteaseSong[] };
+      const albumMeta = body.album ?? albumSummary;
+      const songs = Array.isArray(body.songs) ? body.songs : [];
+      if (songs.length === 0) return null;
+
+      let best: ScrapedTrackMatch | null = null;
+      for (const song of songs) {
+        const scored = toScoredTrackMatch(song, query, albumMeta);
+        if (!scored || scored.titleSim < 0.45 || scored.match.score < minScore) continue;
+        if (!best || scored.match.score > best.score) {
+          best = scored.match;
+        }
+      }
+      return best;
+    } catch {
+      return null;
+    }
+  }
+
+  async function loadDetailedMatch(
+    candidate: ScrapedTrackMatch,
+    cookie?: string,
+  ): Promise<ScrapedTrackMatch> {
+    const detail = await getTrackDetailById(candidate.providerId, cookie).catch(() => null);
+    return detail ? { ...detail, score: candidate.score } : candidate;
+  }
+
+  async function getTrackDetailById(
+    id: string,
+    cookie?: string,
+  ): Promise<ScrapedTrackMatch | null> {
+    const api = getNeteaseApi();
+    const { body } = await api.song_detail({ ids: id, cookie });
+    const song = (body as { songs?: RawNeteaseSong[] }).songs?.find(
+      (item) => String(item.id) === id,
+    );
+    if (!song?.name) return null;
+    const album = song.al ?? song.album;
+    const wiki = await api.song_wiki_summary({ id, cookie }).catch(() => null);
+    const publishTime = song.publishTime || album?.publishTime;
+    return {
+      provider: "netease",
+      providerId: id,
+      title: song.name,
+      artists: extractArtistNames(song),
+      album: album?.name ?? "",
+      albumId: album?.id == null ? undefined : String(album.id),
+      durationSec: Math.round((song.dt ?? song.duration ?? 0) / 1000),
+      score: 100,
+      coverUrl: toHttpsUrl(album?.picUrl),
+      aliases: song.alia ?? song.alias ?? [],
+      translations: song.tns ?? song.transNames ?? [],
+      publishTime: publishTime && publishTime > 0 ? publishTime : undefined,
+      ...readSongInfo(wiki?.body),
+    };
+  }
+
   return {
     id: "netease",
     name: "网易云音乐",
@@ -238,72 +391,172 @@ export function createNeteaseScraperAdapter(
 
       const limit = Math.max(1, Math.min(query.limit ?? 8, 20));
       const cookie = await resolveCookie(options?.cookie);
-      const primaryArtist = query.artists?.find((a) => a.trim().length > 0)?.trim();
-      const combinedKeywords = primaryArtist ? `${title} ${primaryArtist}` : title;
+      const primaryArtist = query.artists?.find((a) => isMeaningfulArtist(a))?.trim();
+      const albumHint = isMeaningfulAlbum(query.album) ? query.album?.trim() : undefined;
+      const combinedKeywords = primaryArtist
+        ? `${title} ${primaryArtist}`
+        : albumHint
+          ? `${title} ${albumHint}`
+          : title;
 
       let rawSongs = await searchSongsRaw(combinedKeywords, limit, cookie);
-      if (rawSongs.length === 0 && primaryArtist) {
+      if (rawSongs.length === 0 && combinedKeywords !== title) {
         rawSongs = await searchSongsRaw(title, limit, cookie);
       }
 
       const matches: ScrapedTrackMatch[] = [];
       for (const song of rawSongs) {
-        if (song.id === undefined || !song.name) continue;
-        const artists = extractArtistNames(song);
-        const albumRef = song.al ?? song.album;
-        const album = albumRef?.name?.trim() || "未知专辑";
-        const durationMs = typeof song.dt === "number" ? song.dt : (song.duration ?? 0);
-        const durationSec = durationMs > 0 ? Math.round(durationMs / 1000) : 0;
-
-        const score = scoreTrackCandidate(query, {
-          title: song.name,
-          artists,
-          album,
-          durationSec,
-        });
-
-        matches.push({
-          provider: "netease",
-          providerId: String(song.id),
-          title: song.name.trim(),
-          artists,
-          album,
-          albumId: albumRef?.id !== undefined ? String(albumRef.id) : undefined,
-          coverUrl: toHttpsUrl(albumRef?.picUrl),
-          durationSec,
-          score,
-        });
+        const scored = toScoredTrackMatch(song, query);
+        if (scored) matches.push(scored.match);
       }
 
       return matches.sort((a, b) => b.score - a.score);
     },
 
-    async getTrackDetail(id, options) {
-      const api = getNeteaseApi();
+    async matchTrack(
+      query: TrackScrapeQuery,
+      options?: { cookie?: string },
+    ): Promise<ScrapedTrackMatch | null> {
+      const title = query.title.trim();
+      if (!title) return null;
+
       const cookie = await resolveCookie(options?.cookie);
-      const { body } = await api.song_detail({ ids: id, cookie });
-      const song = (body as { songs?: RawNeteaseSong[] }).songs?.find(
-        (item) => String(item.id) === id,
-      );
-      if (!song?.name) return null;
-      const album = song.al ?? song.album;
-      const wiki = await api.song_wiki_summary({ id, cookie }).catch(() => null);
-      const publishTime = song.publishTime || album?.publishTime;
-      return {
-        provider: "netease",
-        providerId: id,
-        title: song.name,
-        artists: extractArtistNames(song),
-        album: album?.name ?? "",
-        albumId: album?.id == null ? undefined : String(album.id),
-        durationSec: Math.round((song.dt ?? song.duration ?? 0) / 1000),
-        score: 100,
-        coverUrl: toHttpsUrl(album?.picUrl),
-        aliases: song.alia ?? song.alias ?? [],
-        translations: song.tns ?? song.transNames ?? [],
-        publishTime: publishTime && publishTime > 0 ? publishTime : undefined,
-        ...readSongInfo(wiki?.body),
-      };
+      const meaningfulArtists = (query.artists ?? [])
+        .map((artist) => artist.trim())
+        .filter((artist) => isMeaningfulArtist(artist));
+      const primaryArtist = meaningfulArtists[0];
+      const meaningfulAlbum = isMeaningfulAlbum(query.album) ? query.album?.trim() : undefined;
+      const checkedAlbumIds = new Set<string>();
+
+      // Stage 1: Artist -> Album -> Track
+      if (meaningfulArtists.length > 0 && meaningfulAlbum) {
+        const matchedArtists: Array<{ id: string; name: string; score: number }> = [];
+        const seenArtistIds = new Set<string>();
+
+        for (const artistName of meaningfulArtists.slice(0, 2)) {
+          const artistCandidates = await searchArtistsRaw(artistName, cookie);
+          const ranked = artistCandidates
+            .filter((artist) => artist.id !== undefined)
+            .map((artist) => ({
+              id: String(artist.id),
+              name: artist.name?.trim() || artistName,
+              score: scoreArtistCandidate(
+                artistName,
+                artist.name ?? "",
+                collectArtistAliases(artist),
+              ),
+            }))
+            .filter((item) => item.score >= 60)
+            .sort((a, b) => b.score - a.score);
+
+          for (const candidate of ranked.slice(0, 2)) {
+            if (seenArtistIds.has(candidate.id)) continue;
+            seenArtistIds.add(candidate.id);
+            matchedArtists.push(candidate);
+          }
+          if (matchedArtists.some((item) => item.score >= 90)) break;
+        }
+
+        const artistAlbums: Array<{ album: RawNeteaseAlbumRef; score: number }> = [];
+        const seenCandidateAlbumIds = new Set<string>();
+
+        for (const artist of matchedArtists.slice(0, 2)) {
+          const { albums, more } = await fetchArtistAlbumsRaw(artist.id, cookie);
+          let hasStrongAlbumMatch = false;
+
+          for (const album of albums) {
+            if (album.id === undefined) continue;
+            const id = String(album.id);
+            if (seenCandidateAlbumIds.has(id)) continue;
+            const baseScore = scoreAlbumCandidate(
+              { name: meaningfulAlbum, artist: artist.name },
+              album.name ?? "",
+              extractAlbumArtists(album),
+            );
+            const score = albumHasArtistId(album, artist.id)
+              ? Math.min(100, baseScore + 4)
+              : baseScore;
+            if (score >= 75) hasStrongAlbumMatch = true;
+            if (score >= 55) {
+              seenCandidateAlbumIds.add(id);
+              artistAlbums.push({ album, score });
+            }
+          }
+
+          if (!hasStrongAlbumMatch && (more || albums.length === 0)) {
+            const searched = await searchAlbumsRaw(`${meaningfulAlbum} ${artist.name}`, cookie);
+            for (const album of searched) {
+              if (album.id === undefined) continue;
+              const id = String(album.id);
+              if (seenCandidateAlbumIds.has(id)) continue;
+              const albumArtists = extractAlbumArtists(album);
+              const belongsToArtist =
+                albumHasArtistId(album, artist.id) ||
+                scoreArtistListSimilarity([artist.name], albumArtists) >= 0.7;
+              if (!belongsToArtist) continue;
+              const score = scoreAlbumCandidate(
+                { name: meaningfulAlbum, artist: artist.name },
+                album.name ?? "",
+                albumArtists,
+              );
+              if (score >= 55) {
+                seenCandidateAlbumIds.add(id);
+                artistAlbums.push({ album, score });
+              }
+            }
+          }
+        }
+
+        artistAlbums.sort((a, b) => b.score - a.score);
+        for (const { album } of artistAlbums.slice(0, 2)) {
+          const albumId = String(album.id);
+          checkedAlbumIds.add(albumId);
+          const matched = await matchTrackInAlbum(album, query, 50, cookie);
+          if (matched) {
+            return loadDetailedMatch(matched, cookie);
+          }
+        }
+      }
+
+      // Stage 2: Album -> Track (fallback for compilations / OSTs / missing artist)
+      if (meaningfulAlbum) {
+        const keywords = primaryArtist ? `${meaningfulAlbum} ${primaryArtist}` : meaningfulAlbum;
+        let albumCandidates = await searchAlbumsRaw(keywords, cookie);
+        if (albumCandidates.length === 0 && primaryArtist) {
+          albumCandidates = await searchAlbumsRaw(meaningfulAlbum, cookie);
+        }
+
+        const rankedAlbums = albumCandidates
+          .filter((album) => album.id !== undefined && !checkedAlbumIds.has(String(album.id)))
+          .map((album) => ({
+            album,
+            score: scoreAlbumCandidate(
+              { name: meaningfulAlbum, artist: primaryArtist },
+              album.name ?? "",
+              extractAlbumArtists(album),
+            ),
+          }))
+          .filter((item) => item.score >= 60)
+          .sort((a, b) => b.score - a.score);
+
+        for (const { album } of rankedAlbums.slice(0, 2)) {
+          const matched = await matchTrackInAlbum(album, query, 55, cookie);
+          if (matched) {
+            return loadDetailedMatch(matched, cookie);
+          }
+        }
+      }
+
+      // Stage 3: Track search fallback
+      const candidates = await this.searchTracks({ ...query, limit: 8 }, { cookie });
+      const best = candidates.find((item) => item.score >= 35);
+      if (!best) return null;
+      return loadDetailedMatch(best, cookie);
+    },
+
+    async getTrackDetail(id, options) {
+      const cookie = await resolveCookie(options?.cookie);
+      return getTrackDetailById(id, cookie);
     },
 
     async getTrackLyrics(

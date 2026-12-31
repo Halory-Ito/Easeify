@@ -92,6 +92,17 @@ export const scrapeTrackMetadataFn = createServerFn({ method: "POST" })
         chosenMatch =
           (await adapter.getTrackDetail(data.providerTrackId, { cookie: data.cookie })) ??
           undefined;
+      } else if (adapter.matchTrack) {
+        chosenMatch =
+          (await adapter.matchTrack(
+            {
+              title: data.title,
+              artists: data.artists,
+              album: data.album,
+              durationSec: data.durationSec,
+            },
+            { cookie: data.cookie },
+          )) ?? undefined;
       } else {
         const candidates = await adapter.searchTracks(
           {
