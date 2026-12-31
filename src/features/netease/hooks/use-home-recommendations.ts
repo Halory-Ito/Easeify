@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   getActiveNeteaseCookie,
@@ -18,11 +18,15 @@ export function getNeteaseSession(cookie: string) {
   if (activeSession?.cookie !== cookie) activeSession = { cookie, id: ++nextSession };
   return activeSession;
 }
+const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
+
 export function useNeteaseSession() {
   const { settings } = useScraperSettings();
   const cookie = musicCookie(getActiveNeteaseCookie(settings));
-  const [session, setSession] = useState<{ cookie: string; id: number }>();
-  useEffect(() => {
+  const [session, setSession] = useState<{ cookie: string; id: number } | undefined>(() =>
+    activeSession?.cookie === cookie ? activeSession : undefined,
+  );
+  useIsomorphicLayoutEffect(() => {
     setSession(getNeteaseSession(cookie));
   }, [cookie]);
   const ready = session?.cookie === cookie;

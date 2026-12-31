@@ -14,6 +14,8 @@ import { cn } from "@/lib/utils";
 
 export interface UserProfileBannerProps {
   profile: NeteaseUserProfileDTO | null;
+  avatarUrl?: string | null;
+  remoteBannerUrl?: string | null;
   customBannerUrl: string | null;
   hasCustomBanner: boolean;
   bannerLoading: boolean;
@@ -31,6 +33,8 @@ export interface UserProfileBannerProps {
 
 export function UserProfileBanner({
   profile,
+  avatarUrl,
+  remoteBannerUrl,
   customBannerUrl,
   hasCustomBanner,
   bannerLoading,
@@ -150,11 +154,14 @@ export function UserProfileBanner({
     );
   }
 
+  const resolvedAvatarUrl = avatarUrl !== undefined ? avatarUrl : (profile?.avatarUrl ?? null);
+  const resolvedRemoteBannerUrl =
+    remoteBannerUrl !== undefined ? remoteBannerUrl : (profile?.backgroundUrl ?? null);
   const bannerUrl = hasCustomBanner
     ? customBannerUrl
     : bannerLoading
       ? null
-      : (profile?.backgroundUrl ?? null);
+      : resolvedRemoteBannerUrl;
   const activePosition = repositioning ? draftPosition : bannerPosition;
 
   return (
@@ -323,10 +330,10 @@ export function UserProfileBanner({
         <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-end sm:gap-4">
           {/* Circular User Avatar */}
           <div className="-mt-12 flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full border-4 border-bg-surface bg-bg-card-elevated shadow-[var(--shadow-heavy)] sm:-mt-14 sm:h-24 sm:w-24">
-            {profile?.avatarUrl ? (
+            {resolvedAvatarUrl ? (
               <img
-                src={profile.avatarUrl}
-                alt={profile.nickname}
+                src={resolvedAvatarUrl}
+                alt={profile?.nickname ?? "用户头像"}
                 className="h-full w-full object-cover"
               />
             ) : (

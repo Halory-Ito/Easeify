@@ -1,5 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { useLiveQuery } from "dexie-react-hooks";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { clearCachedHomeProfileMedia } from "@/features/home/hooks/use-home-profile-media";
+import {
+  clearCachedHomeProfile,
+  readCachedHomeProfile,
+  writeCachedHomeProfile,
+} from "@/features/home/utils/home-profile-cache";
 import { mergeLocalTrackVariants } from "@/features/local-music/utils/track-variants";
 import { useNeteaseSession } from "@/features/netease/hooks/use-home-recommendations";
 import { userProfileQueryOptions } from "@/features/netease/queries/netease-queries";
@@ -144,15 +151,72 @@ export function useHomeStats(): { stats: HomeStats | null; isLoading: boolean } 
 
 export function useHomeProfile() {
   const session = useNeteaseSession();
-  const query = useQuery(userProfileQueryOptions(session));
+  const [manualRefreshing, setManualRefreshing] = useState(false);
+  const [mediaRefreshRevision, setMediaRefreshRevision] = useState(0);
+
+  const cachedProfile = useMemo(
+    () => (session.ready && session.cookie ? readCachedHomeProfile(session.cookie) : null),
+    [session.ready, session.cookie],
+  );
+
+  const baseOptions = userProfileQueryOptions(session);
+  const query = useQuery({
+    ...baseOptions,
+    ...(cachedProfile
+      ? {
+          initialData: cachedProfile,
+          initialDataUpdatedAt: 0,
+        }
+      : {}),
+  });
+
+  // Persist fresh profile responses or clear stale cache when cookie is cleared / expired.
+  useEffect(() => {
+    if (!session.ready) return;
+
+    if (!session.cookie) {
+      clearCachedHomeProfile();
+      void clearCachedHomeProfileMedia();
+      return;
+    }
+
+    if (query.dataUpdatedAt === 0) return;
+
+    if (query.data) {
+      writeCachedHomeProfile(session.cookie, query.data);
+    } else if (query.isSuccess && query.data === null) {
+      clearCachedHomeProfile();
+      void clearCachedHomeProfileMedia();
+    }
+  }, [session.ready, session.cookie, query.data, query.dataUpdatedAt, query.isSuccess]);
+
+  const refetch = useCallback(async () => {
+    setManualRefreshing(true);
+    try {
+      await query.refetch();
+      setMediaRefreshRevision((prev) => prev + 1);
+    } finally {
+      setManualRefreshing(false);
+    }
+  }, [query]);
+
+  const profile = query.data ?? null;
+  const hasCachedProfile = Boolean(cachedProfile);
+  const isLoading =
+    !session.ready || (Boolean(session.cookie) && !hasCachedProfile && query.isPending);
+  const profileSettled =
+    session.ready && (!session.cookie || query.dataUpdatedAt > 0 || query.isError);
 
   return {
-    profile: query.data ?? null,
-    isLoading: session.sessionId === null || (Boolean(session.cookie) && query.isPending),
-    isFetching: query.isFetching,
+    profile,
+    isLoading,
+    isFetching: manualRefreshing,
     configured: Boolean(session.cookie),
-    ready: session.sessionId !== null,
-    expired: Boolean(session.cookie) && query.isSuccess && query.data === null,
-    refetch: () => query.refetch(),
+    ready: session.ready,
+    profileSettled,
+    expired:
+      Boolean(session.cookie) && query.dataUpdatedAt > 0 && query.isSuccess && query.data === null,
+    mediaRefreshRevision,
+    refetch,
   };
 }
