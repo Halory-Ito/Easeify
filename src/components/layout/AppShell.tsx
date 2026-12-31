@@ -1,4 +1,5 @@
 import { usePageContentWidth } from "@/features/settings/hooks/use-page-width";
+import { useShellPaddingSync } from "@/features/settings/hooks/use-shell-padding";
 import { BackgroundShell } from "@/features/settings/components/BackgroundShell";
 import { openRename } from "@/features/library/hooks/use-rename-item";
 import { Link } from "@tanstack/react-router";
@@ -116,7 +117,7 @@ function SidebarTree({
           (playlistsByFolder.get(folder.id)?.length ?? 0) > 0;
 
         return (
-          <div key={folder.id}>
+          <div key={folder.id} className="space-y-0.5">
             <div
               data-sidebar-folder={folder.id}
               onContextMenu={(event) => onFolderContextMenu(event, folder)}
@@ -208,7 +209,7 @@ function SidebarTree({
                         drag.target.after ? "after:bottom-0" : "after:top-0",
                       ]),
           )}
-          style={{ paddingLeft: `${indentPx + 24}px` }}
+          style={{ paddingLeft: `${indentPx + 28}px` }}
         >
           <PlaylistCover
             playlistId={playlist.id}
@@ -241,9 +242,10 @@ export function AppShell({
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const [contextMenu, setContextMenu] = useState<SidebarContextState | null>(null);
   const pageWidth = usePageContentWidth();
+  const removeShellPadding = useShellPaddingSync();
   const fullscreen = useFullscreenControls();
   const showRight = usePlayerStore((state) => state.panel !== null) && !!rightPanel;
-  const panels = usePanelWidths(fullscreen, showRight);
+  const panels = usePanelWidths(fullscreen, showRight, removeShellPadding);
   const controlsHidden = useIdleControls(fullscreen);
 
   const { foldersByParent, playlistsByFolder } = useMemo(() => {
@@ -424,15 +426,26 @@ export function AppShell({
   return (
     <BackgroundShell>
       <TitleBar />
-      <div className={cn("flex min-h-0 flex-1 p-2 pb-0", panels.dragging && "select-none")}>
+      <div
+        className={cn(
+          "flex min-h-0 flex-1",
+          !removeShellPadding && "p-2 pb-0",
+          panels.dragging && "select-none",
+        )}
+      >
         <div className={fullscreen ? "hidden" : "contents"}>
           {/* Left Navigation Sidebar */}
           <aside
             style={{ width: panels.left.width }}
-            className="hidden shrink-0 flex-col gap-2 md:flex"
+            className={cn("hidden shrink-0 flex-col md:flex", !removeShellPadding && "gap-2")}
           >
             {/* Brand + Primary Nav */}
-            <div className="flex flex-col gap-1 rounded-[var(--radius-surface)] bg-bg-panel p-3">
+            <div
+              className={cn(
+                "flex flex-col gap-1 bg-bg-panel p-3",
+                removeShellPadding ? "rounded-none" : "rounded-[var(--radius-surface)]",
+              )}
+            >
               <Link
                 to="/"
                 className="mb-2 flex items-center gap-2.5 px-2 py-1 text-[1.125rem] font-bold tracking-tight text-text-bright"
@@ -468,7 +481,10 @@ export function AppShell({
             <div
               onContextMenu={handleRootContextMenu}
               {...drag.events}
-              className="flex min-h-0 flex-1 flex-col rounded-[var(--radius-surface)] bg-bg-panel p-3"
+              className={cn(
+                "flex min-h-0 flex-1 flex-col bg-bg-panel p-3",
+                removeShellPadding ? "rounded-none" : "rounded-[var(--radius-surface)]",
+              )}
             >
               <div className="flex-1 space-y-0.5 overflow-y-auto pr-1">
                 {folders.length === 0 && playlists.length === 0 ? (
@@ -506,10 +522,15 @@ export function AppShell({
               )}
             </div>
           </aside>
-          <PanelResizeHandle {...panels.left} />
+          <PanelResizeHandle {...panels.left} flush={removeShellPadding} />
 
           {/* Main Scrollable Surface */}
-          <main className="relative isolate flex min-w-0 flex-1 flex-col overflow-hidden rounded-[var(--radius-surface)] bg-bg-panel">
+          <main
+            className={cn(
+              "relative isolate flex min-w-0 flex-1 flex-col overflow-hidden bg-bg-panel",
+              removeShellPadding ? "rounded-none" : "rounded-[var(--radius-surface)]",
+            )}
+          >
             <div
               style={{ width: pageWidth }}
               className="mx-auto min-h-0 flex-1 overflow-y-auto px-6 py-5 motion-safe:transition-[width] motion-safe:duration-200 motion-safe:ease-[cubic-bezier(0.23,1,0.32,1)]"
@@ -522,7 +543,7 @@ export function AppShell({
 
         {/* Optional Right Panel (Lyrics & Track Details) */}
         <div className={showRight ? "contents" : "hidden"}>
-          <PanelResizeHandle {...panels.right} />
+          <PanelResizeHandle {...panels.right} flush={removeShellPadding} />
         </div>
         <div
           className={showRight ? "flex shrink-0" : "hidden"}

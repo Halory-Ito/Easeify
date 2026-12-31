@@ -30,3 +30,12 @@ it("keeps the original desktop defaults and bounds oversized preferences", () =>
   expect(wide.left.width).toBe(420);
   expect(wide.right.width).toBe(560);
 });
+
+it("accounts for removed outer shell padding and splitter widths in available width", () => {
+  const saved = { left: 400, right: 500 };
+  const withMargins = panelLayout(900, true, true, saved, 16, 8);
+  const withoutMargins = panelLayout(900, true, true, saved, 0, 0);
+  expect(withoutMargins.left.width + withoutMargins.right.width).toBe(
+    withMargins.left.width + withMargins.right.width + 32,
+  );
+});

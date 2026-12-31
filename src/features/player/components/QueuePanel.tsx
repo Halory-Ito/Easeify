@@ -2,6 +2,7 @@ import { AudioLines, Pause, X } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
 import { Button } from "@/components/ui/Button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { useShellPadding } from "@/features/settings/hooks/use-shell-padding";
 import { cn, formatDuration } from "@/lib/utils";
 import { usePlaybackQueue } from "../hooks/use-playback-queue";
 import { usePlayerStore } from "../stores/player-store";
@@ -13,6 +14,7 @@ export function QueuePanel() {
 
 function QueueList() {
   const { queue, index, playing, close, select } = usePlaybackQueue();
+  const removeShellPadding = useShellPadding((state) => state.removePadding);
   const active = useRef<HTMLLIElement>(null);
   useLayoutEffect(() => {
     active.current?.scrollIntoView({ block: "nearest" });
@@ -20,7 +22,12 @@ function QueueList() {
   return (
     <aside
       aria-label="播放列表"
-      className="flex w-full shrink-0 flex-col overflow-hidden rounded-[var(--radius-surface)] bg-bg-panel shadow-[var(--shadow-heavy)]"
+      className={cn(
+        "flex w-full shrink-0 flex-col overflow-hidden bg-bg-panel",
+        removeShellPadding
+          ? "rounded-none shadow-none"
+          : "rounded-[var(--radius-surface)] shadow-[var(--shadow-heavy)]",
+      )}
     >
       <div className="flex items-center gap-2 px-4 py-2.5">
         <h2 className="font-[family-name:var(--font-title)] text-base font-bold">播放列表</h2>

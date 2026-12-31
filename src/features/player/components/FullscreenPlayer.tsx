@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/Button";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useIsTrackLiked, useLibraryActions } from "@/features/library/hooks/use-local-library";
 import { useTrackCoverUrl } from "@/features/local-music/hooks/use-local-music";
+import { useShellPadding } from "@/features/settings/hooks/use-shell-padding";
+import { cn } from "@/lib/utils";
 import { useFullscreenPlayer } from "../hooks/use-fullscreen-player";
 import { nextControlsMode, selectCurrentTrack, usePlayerStore } from "../stores/player-store";
 
@@ -22,6 +24,7 @@ export function FullscreenPlayer({ controlsHidden }: { controlsHidden: boolean }
   const toggle = useFullscreenPlayer((s) => s.toggle);
   const mode = usePlayerStore((s) => s.controlsMode);
   const cycleMode = usePlayerStore((s) => s.cycleControlsMode);
+  const removeShellPadding = useShellPadding((state) => state.removePadding);
   const hideActions = mode === "auto" && controlsHidden;
   const ModeIcon = modes[mode].icon;
   const label = `播放栏：${modes[mode].label}，点击切换为${modes[nextControlsMode[mode]].label}`;
@@ -29,7 +32,10 @@ export function FullscreenPlayer({ controlsHidden }: { controlsHidden: boolean }
   return (
     <section
       aria-label="全屏播放"
-      className="relative isolate flex min-w-0 flex-1 flex-col items-center justify-center gap-5 overflow-hidden rounded-[var(--radius-surface)] bg-bg-panel p-6"
+      className={cn(
+        "relative isolate flex min-w-0 flex-1 flex-col items-center justify-center gap-5 overflow-hidden bg-bg-panel p-6",
+        removeShellPadding ? "rounded-none" : "rounded-[var(--radius-surface)]",
+      )}
     >
       {cover && (
         <img

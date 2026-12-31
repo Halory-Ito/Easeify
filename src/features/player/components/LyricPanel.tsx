@@ -12,6 +12,7 @@ import {
   useCanScrapeTrack,
   useScrapeTrackMutation,
 } from "@/features/scraper/hooks/use-metadata-scraper";
+import { useShellPadding } from "@/features/settings/hooks/use-shell-padding";
 import { cn } from "@/lib/utils";
 import { layers } from "@/features/player/utils/lyric-layers";
 
@@ -20,6 +21,7 @@ const labels = { 原: "原文", 译: "译文", 音: "罗马音" };
 export function LyricPanel() {
   const showLyrics = usePlayerStore((s) => s.panel === "lyrics");
   const setShowLyrics = usePlayerStore((s) => s.setShowLyrics);
+  const removeShellPadding = useShellPadding((state) => state.removePadding);
   const currentTrack = usePlayerStore(selectCurrentTrack);
   const currentTime = usePlayerStore((s) => s.currentTime);
 
@@ -50,7 +52,14 @@ export function LyricPanel() {
   }
 
   return (
-    <aside className="flex w-full shrink-0 flex-col overflow-hidden rounded-[var(--radius-surface)] bg-bg-panel shadow-[var(--shadow-heavy)]">
+    <aside
+      className={cn(
+        "flex w-full shrink-0 flex-col overflow-hidden bg-bg-panel",
+        removeShellPadding
+          ? "rounded-none shadow-none"
+          : "rounded-[var(--radius-surface)] shadow-[var(--shadow-heavy)]",
+      )}
+    >
       <div className="flex items-center gap-1.5 px-3 py-2.5">
         <TooltipProvider>
           <Tooltip>

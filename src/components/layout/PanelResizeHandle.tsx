@@ -8,6 +8,7 @@ interface PanelResizeHandleProps {
   width: number;
   min: number;
   max: number;
+  flush?: boolean;
   onPreview: (width?: number) => void;
   onCommit: (width: number) => void;
 }
@@ -17,6 +18,7 @@ export function PanelResizeHandle({
   width,
   min,
   max,
+  flush = false,
   onPreview,
   onCommit,
 }: PanelResizeHandleProps) {
@@ -34,6 +36,7 @@ export function PanelResizeHandle({
       aria-valuenow={width}
       className={cn(
         "group h-auto w-2 shrink-0 cursor-col-resize touch-none self-stretch hover:bg-transparent",
+        flush && "relative z-20 -mx-1 rounded-none",
         side === "left" && "hidden md:inline-flex",
       )}
       onPointerDown={(event) => {

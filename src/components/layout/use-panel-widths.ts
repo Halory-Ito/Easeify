@@ -17,9 +17,17 @@ export function parseWidths(raw: string | null): Widths {
   return widths;
 }
 
-export function panelLayout(viewport: number, left: boolean, right: boolean, widths: Widths) {
+export function panelLayout(
+  viewport: number,
+  left: boolean,
+  right: boolean,
+  widths: Widths,
+  shellPadding = 16,
+  splitterWidth = 8,
+) {
   // Reserve the shell padding, each visible splitter and space for the main view.
-  const available = viewport - 16 - (left ? 8 : 0) - (right ? 8 : 0);
+  const available =
+    viewport - shellPadding - (left ? splitterWidth : 0) - (right ? splitterWidth : 0);
   const leftMin = left ? 176 : 0;
   const rightMin = right ? Math.min(224, Math.max(0, available - 96)) : 0;
   const budget = Math.max(leftMin + rightMin, available - 360);
@@ -36,7 +44,7 @@ export function panelLayout(viewport: number, left: boolean, right: boolean, wid
   };
 }
 
-export function usePanelWidths(fullscreen: boolean, showRight: boolean) {
+export function usePanelWidths(fullscreen: boolean, showRight: boolean, flush = false) {
   const [viewport, setViewport] = useState(1200);
   const [widths, setWidths] = useState<Widths>({});
   const [preview, setPreview] = useState<Widths>();
@@ -52,10 +60,17 @@ export function usePanelWidths(fullscreen: boolean, showRight: boolean) {
     return () => window.removeEventListener("resize", measure);
   }, []);
 
-  const layout = panelLayout(viewport, !fullscreen && viewport >= 768, showRight, {
-    ...widths,
-    ...preview,
-  });
+  const layout = panelLayout(
+    viewport,
+    !fullscreen && viewport >= 768,
+    showRight,
+    {
+      ...widths,
+      ...preview,
+    },
+    flush ? 0 : 16,
+    flush ? 0 : 8,
+  );
   function handle(side: Side) {
     return {
       side,

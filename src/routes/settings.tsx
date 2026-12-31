@@ -1,4 +1,5 @@
 import { PageWidthSelector } from "@/features/settings/components/PageWidthSelector";
+import { ShellPaddingSelector } from "@/features/settings/components/ShellPaddingSelector";
 import { MaterialSelector } from "@/features/settings/components/MaterialSelector";
 import { CardStyleSelector } from "@/features/settings/components/CardStyleSelector";
 import { BackgroundSelector } from "@/features/settings/components/BackgroundSelector";
@@ -114,6 +115,8 @@ function SettingsPage() {
             <TitleBarSelector mode={titleBarMode} onChange={setTitleBarMode} />
 
             <PageWidthSelector />
+
+            <ShellPaddingSelector />
             <SplashScreenSection
               settings={splashSettings}
               previewUrl={splashPreviewUrl}
