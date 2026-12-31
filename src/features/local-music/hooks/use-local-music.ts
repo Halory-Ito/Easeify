@@ -152,6 +152,8 @@ export function useTrackLyrics(trackId?: string) {
 
   return {
     lyrics,
+    layersData: data,
+    yrc: record?.yrc,
     toggle,
     isLoading: trackId !== undefined && record === undefined,
   };

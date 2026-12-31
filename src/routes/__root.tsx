@@ -1,7 +1,13 @@
 import { RenameItemDialog } from "@/features/library/components/RenameItemDialog";
 import { DownloadTrackDialog } from "@/features/netease/components/DownloadTrackDialog";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { createRootRouteWithContext, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
+import {
+  createRootRouteWithContext,
+  HeadContent,
+  Outlet,
+  Scripts,
+  useRouterState,
+} from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { AppShell } from "@/components/layout/AppShell";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -21,6 +27,7 @@ import { LibrarySession } from "@/features/library/hooks/use-library-session";
 import { LyricPanel } from "@/features/player/components/LyricPanel";
 import { QueuePanel } from "@/features/player/components/QueuePanel";
 import { PlayerBar } from "@/features/player/components/PlayerBar";
+import { useDesktopLyricsHostSync } from "@/features/player/hooks/use-desktop-lyrics";
 import { SplashScreenOverlay } from "@/features/settings/components/SplashScreenOverlay";
 import { useAccentColorSync } from "@/features/settings/hooks/use-accent-color";
 import { useFontSync } from "@/features/settings/hooks/use-font";
@@ -60,13 +67,34 @@ export const Route = createRootRouteWithContext<RouterContext>()({
   component: RootComponent,
 });
 
+function DesktopLyricsHostBridge() {
+  useDesktopLyricsHostSync();
+  return null;
+}
+
 function RootComponent() {
+  const isDesktopLyricsRoute = useRouterState({
+    select: (state) => state.location.pathname === "/desktop-lyrics",
+  });
   useThemeSync();
   useAccentColorSync();
   useRadiusSync();
   useLanguageSync();
   useFontSync();
   useFontSizeSync();
+
+  if (isDesktopLyricsRoute) {
+    return (
+      <RootDocument transparent>
+        <Outlet />
+      </RootDocument>
+    );
+  }
+
+  return <MainWindowRoot />;
+}
+
+function MainWindowRoot() {
   useTitleBarSync();
   const { queryClient } = Route.useRouteContext();
   const { folders, isLoading: foldersLoading } = usePlaylistFolders();
@@ -209,6 +237,7 @@ function RootComponent() {
 
         <RenameItemDialog />
         <DownloadTrackDialog />
+        <DesktopLyricsHostBridge />
         <SplashScreenOverlay />
         <Toaster />
       </QueryClientProvider>
@@ -216,9 +245,18 @@ function RootComponent() {
   );
 }
 
-function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
+function RootDocument({
+  children,
+  transparent = false,
+}: Readonly<{ children: ReactNode; transparent?: boolean }>) {
   return (
-    <html lang="zh-CN" data-theme="dark" className="dark" suppressHydrationWarning>
+    <html
+      lang="zh-CN"
+      data-theme="dark"
+      data-transparent={transparent ? "true" : undefined}
+      className="dark"
+      suppressHydrationWarning
+    >
       <head>
         <HeadContent />
         <script dangerouslySetInnerHTML={{ __html: SPLASH_BOOT_SCRIPT }} />

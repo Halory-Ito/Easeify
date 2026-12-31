@@ -6,9 +6,160 @@ use std::hash::{BuildHasher, Hasher};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant, UNIX_EPOCH};
-use tauri::Manager;
+use tauri::{
+    Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder, WindowEvent,
+};
+
+const DESKTOP_LYRICS_LABEL: &str = "desktop-lyrics";
+const DESKTOP_LYRICS_DEFAULT_WIDTH: f64 = 680.0;
+const DESKTOP_LYRICS_DEFAULT_HEIGHT: f64 = 152.0;
+const DESKTOP_LYRICS_LOCKED_HOVER_EVENT: &str = "desktop-lyrics:locked-hover";
+const DESKTOP_LYRICS_UNLOCK_WIDTH_LOGICAL: f64 = 80.0;
+const DESKTOP_LYRICS_UNLOCK_TOP_LOGICAL: f64 = 12.0;
+const DESKTOP_LYRICS_UNLOCK_HEIGHT_LOGICAL: f64 = 28.0;
+const DESKTOP_LYRICS_UNLOCK_TOLERANCE_LOGICAL: f64 = 2.0;
+const DESKTOP_LYRICS_LOCK_POLL_INTERVAL: Duration = Duration::from_millis(50);
+
+struct DesktopLyricsLockState {
+    locked: AtomicBool,
+    generation: AtomicU64,
+}
+
+impl DesktopLyricsLockState {
+    fn new() -> Arc<Self> {
+        Arc::new(Self {
+            locked: AtomicBool::new(false),
+            generation: AtomicU64::new(0),
+        })
+    }
+
+    fn stop(&self) {
+        self.generation.fetch_add(1, Ordering::SeqCst);
+        self.locked.store(false, Ordering::SeqCst);
+    }
+}
+
+fn compute_desktop_lyrics_cursor_hit(
+    cursor_x: f64,
+    cursor_y: f64,
+    win_x: i32,
+    win_y: i32,
+    win_width: u32,
+    win_height: u32,
+    scale: f64,
+) -> Option<(bool, bool)> {
+    if scale <= 0.0 || win_width == 0 || win_height == 0 {
+        return None;
+    }
+
+    let rel_x = (cursor_x - win_x as f64) / scale;
+    let rel_y = (cursor_y - win_y as f64) / scale;
+    let win_w = win_width as f64 / scale;
+    let win_h = win_height as f64 / scale;
+
+    let in_window = rel_x >= 0.0 && rel_x <= win_w && rel_y >= 0.0 && rel_y <= win_h;
+    if !in_window {
+        return Some((false, false));
+    }
+
+    let half_w = DESKTOP_LYRICS_UNLOCK_WIDTH_LOGICAL / 2.0 + DESKTOP_LYRICS_UNLOCK_TOLERANCE_LOGICAL;
+    let center_x = win_w / 2.0;
+    let unlock_top =
+        (DESKTOP_LYRICS_UNLOCK_TOP_LOGICAL - DESKTOP_LYRICS_UNLOCK_TOLERANCE_LOGICAL).max(0.0);
+    let unlock_bottom = DESKTOP_LYRICS_UNLOCK_TOP_LOGICAL
+        + DESKTOP_LYRICS_UNLOCK_HEIGHT_LOGICAL
+        + DESKTOP_LYRICS_UNLOCK_TOLERANCE_LOGICAL;
+
+    let in_unlock_zone = rel_x >= (center_x - half_w)
+        && rel_x <= (center_x + half_w)
+        && rel_y >= unlock_top
+        && rel_y <= unlock_bottom;
+
+    Some((true, in_unlock_zone))
+}
+
+fn evaluate_desktop_lyrics_cursor(win: &tauri::WebviewWindow) -> Option<(bool, bool)> {
+    if !win.is_visible().unwrap_or(false) {
+        return Some((false, false));
+    }
+    let cursor = win.cursor_position().ok()?;
+    let pos = win.inner_position().ok()?;
+    let size = win.inner_size().ok()?;
+    let scale = win.scale_factor().ok()?;
+    compute_desktop_lyrics_cursor_hit(
+        cursor.x,
+        cursor.y,
+        pos.x,
+        pos.y,
+        size.width,
+        size.height,
+        scale,
+    )
+}
+
+fn apply_desktop_lyrics_lock_state(
+    app: &tauri::AppHandle,
+    state: &Arc<DesktopLyricsLockState>,
+    locked: bool,
+) -> Result<(), String> {
+    let generation = state.generation.fetch_add(1, Ordering::SeqCst) + 1;
+    let Some(win) = app.get_webview_window(DESKTOP_LYRICS_LABEL) else {
+        state.locked.store(false, Ordering::SeqCst);
+        return Ok(());
+    };
+
+    state.locked.store(locked, Ordering::SeqCst);
+    win.set_ignore_cursor_events(locked)
+        .map_err(|err| format!("更新桌面歌词锁定状态失败: {err}"))?;
+
+    if !locked {
+        let _ = app.emit_to(DESKTOP_LYRICS_LABEL, DESKTOP_LYRICS_LOCKED_HOVER_EVENT, false);
+        return Ok(());
+    }
+
+    let app_handle = app.clone();
+    let state_clone = state.clone();
+    std::thread::spawn(move || {
+        let mut prev_hover = false;
+        let mut prev_ignoring = true;
+
+        while state_clone.locked.load(Ordering::SeqCst)
+            && state_clone.generation.load(Ordering::SeqCst) == generation
+        {
+            let Some(win) = app_handle.get_webview_window(DESKTOP_LYRICS_LABEL) else {
+                break;
+            };
+
+            if let Some((in_window, in_unlock_zone)) = evaluate_desktop_lyrics_cursor(&win) {
+                if state_clone.generation.load(Ordering::SeqCst) != generation {
+                    break;
+                }
+
+                if in_window != prev_hover {
+                    prev_hover = in_window;
+                    let _ = app_handle.emit_to(
+                        DESKTOP_LYRICS_LABEL,
+                        DESKTOP_LYRICS_LOCKED_HOVER_EVENT,
+                        in_window,
+                    );
+                }
+
+                let desired_ignoring = !in_unlock_zone;
+                if desired_ignoring != prev_ignoring {
+                    prev_ignoring = desired_ignoring;
+                    let _ = win.set_ignore_cursor_events(desired_ignoring);
+                }
+            }
+
+            std::thread::sleep(DESKTOP_LYRICS_LOCK_POLL_INTERVAL);
+        }
+    });
+
+    Ok(())
+}
 
 const SUPPORTED_EXTENSIONS: &[&str] = &[
     "mp3", "flac", "wav", "m4a", "aac", "ogg", "opus", "aiff", "aif", "wma", "webm", "alac", "lrc",
@@ -529,17 +680,187 @@ async fn open_external_url(url: String) -> Result<(), String> {
     .map_err(|err| format!("打开外部链接任务失败: {err}"))?
 }
 
+fn is_bounds_visible_on_any_monitor(
+    app: &tauri::AppHandle,
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+) -> bool {
+    let Ok(monitors) = app.available_monitors() else {
+        return false;
+    };
+    let w = width as i32;
+    let h = height as i32;
+    monitors.into_iter().any(|monitor| {
+        let pos = monitor.position();
+        let size = monitor.size();
+        let mx1 = pos.x;
+        let my1 = pos.y;
+        let mx2 = pos.x + size.width as i32;
+        let my2 = pos.y + size.height as i32;
+        let overlap_x = (x + w).min(mx2) - x.max(mx1);
+        let overlap_y = (y + h).min(my2) - y.max(my1);
+        overlap_x >= 80 && overlap_y >= 40
+    })
+}
+
+fn default_desktop_lyrics_position(
+    app: &tauri::AppHandle,
+    width_logical: f64,
+    height_logical: f64,
+) -> Option<(f64, f64)> {
+    let monitor = app.primary_monitor().ok().flatten()?;
+    let scale = monitor.scale_factor();
+    let pos = monitor.position();
+    let size = monitor.size();
+    let mon_x = pos.x as f64 / scale;
+    let mon_y = pos.y as f64 / scale;
+    let mon_w = size.width as f64 / scale;
+    let mon_h = size.height as f64 / scale;
+    let x = mon_x + (mon_w - width_logical) / 2.0;
+    let y = mon_y + mon_h - height_logical - 84.0;
+    Some((x, y))
+}
+
+#[tauri::command]
+async fn open_desktop_lyrics_window(
+    app: tauri::AppHandle,
+    lock_state: tauri::State<'_, Arc<DesktopLyricsLockState>>,
+    x: Option<i32>,
+    y: Option<i32>,
+    width: Option<u32>,
+    height: Option<u32>,
+    locked: Option<bool>,
+) -> Result<(), String> {
+    let is_locked = locked.unwrap_or(false);
+
+    if let Some(existing) = app.get_webview_window(DESKTOP_LYRICS_LABEL) {
+        let _ = existing.show();
+        apply_desktop_lyrics_lock_state(&app, lock_state.inner(), is_locked)?;
+        if !is_locked {
+            let _ = existing.set_focus();
+        }
+        return Ok(());
+    }
+
+    let mut builder = WebviewWindowBuilder::new(
+        &app,
+        DESKTOP_LYRICS_LABEL,
+        WebviewUrl::App("desktop-lyrics".into()),
+    )
+    .title("Easeify 桌面歌词")
+    .inner_size(DESKTOP_LYRICS_DEFAULT_WIDTH, DESKTOP_LYRICS_DEFAULT_HEIGHT)
+    .min_inner_size(360.0, 96.0)
+    .decorations(false)
+    .transparent(true)
+    .always_on_top(true)
+    .skip_taskbar(true)
+    .shadow(false)
+    .resizable(true)
+    .visible(false);
+
+    let has_valid_saved = match (x, y, width, height) {
+        (Some(sx), Some(sy), Some(sw), Some(sh))
+            if sw >= 280 && sh >= 72 && is_bounds_visible_on_any_monitor(&app, sx, sy, sw, sh) =>
+        {
+            true
+        }
+        _ => false,
+    };
+
+    if !has_valid_saved {
+        if let Some((dx, dy)) = default_desktop_lyrics_position(
+            &app,
+            DESKTOP_LYRICS_DEFAULT_WIDTH,
+            DESKTOP_LYRICS_DEFAULT_HEIGHT,
+        ) {
+            builder = builder.position(dx, dy);
+        }
+    }
+
+    let window = builder
+        .build()
+        .map_err(|err| format!("创建桌面歌词窗口失败: {err}"))?;
+
+    if has_valid_saved {
+        if let (Some(sx), Some(sy), Some(sw), Some(sh)) = (x, y, width, height) {
+            let _ = window.set_size(PhysicalSize::new(sw, sh));
+            let _ = window.set_position(PhysicalPosition::new(sx, sy));
+        }
+    }
+
+    let app_handle = app.clone();
+    let lock_state_for_destroy = lock_state.inner().clone();
+    window.on_window_event(move |event| {
+        if let WindowEvent::Destroyed = event {
+            lock_state_for_destroy.stop();
+            let _ = app_handle.emit_to("main", "desktop-lyrics:closed", ());
+        }
+    });
+
+    window
+        .show()
+        .map_err(|err| format!("显示桌面歌词窗口失败: {err}"))?;
+
+    apply_desktop_lyrics_lock_state(&app, lock_state.inner(), is_locked)?;
+
+    Ok(())
+}
+
+#[tauri::command]
+async fn close_desktop_lyrics_window(
+    app: tauri::AppHandle,
+    lock_state: tauri::State<'_, Arc<DesktopLyricsLockState>>,
+) -> Result<(), String> {
+    lock_state.stop();
+    if let Some(win) = app.get_webview_window(DESKTOP_LYRICS_LABEL) {
+        win.close()
+            .map_err(|err| format!("关闭桌面歌词窗口失败: {err}"))?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn set_desktop_lyrics_locked(
+    app: tauri::AppHandle,
+    lock_state: tauri::State<'_, Arc<DesktopLyricsLockState>>,
+    locked: bool,
+) -> Result<(), String> {
+    apply_desktop_lyrics_lock_state(&app, lock_state.inner(), locked)?;
+    let _ = app.emit("desktop-lyrics:lock-changed", locked);
+    Ok(())
+}
+
+#[tauri::command]
+async fn is_desktop_lyrics_open(app: tauri::AppHandle) -> Result<bool, String> {
+    Ok(app.get_webview_window(DESKTOP_LYRICS_LABEL).is_some())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let sidecar = NodeSidecarState::new(ServerStatus::Starting);
     let sidecar_for_setup = sidecar.clone();
     let sidecar_for_exit = sidecar.clone();
+    let desktop_lyrics_lock = DesktopLyricsLockState::new();
+    let desktop_lyrics_lock_for_exit = desktop_lyrics_lock.clone();
 
     let app = tauri::Builder::default()
         .manage(sidecar)
+        .manage(desktop_lyrics_lock)
         .setup(move |app| {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.center();
+                let app_handle = app.handle().clone();
+                window.on_window_event(move |event| {
+                    if let WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed = event {
+                        if let Some(lyrics_win) =
+                            app_handle.get_webview_window(DESKTOP_LYRICS_LABEL)
+                        {
+                            let _ = lyrics_win.close();
+                        }
+                    }
+                });
             }
             spawn_bundled_node_server(app, sidecar_for_setup);
             Ok(())
@@ -553,14 +874,96 @@ pub fn run() {
             save_file_in_folder,
             list_system_fonts,
             reveal_in_folder,
-            open_external_url
+            open_external_url,
+            open_desktop_lyrics_window,
+            close_desktop_lyrics_window,
+            set_desktop_lyrics_locked,
+            is_desktop_lyrics_open
         ])
         .build(tauri::generate_context!())
         .expect("error while building Easeify");
 
     app.run(move |_app_handle, event| {
         if let tauri::RunEvent::Exit = event {
+            desktop_lyrics_lock_for_exit.stop();
             sidecar_for_exit.shutdown();
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::compute_desktop_lyrics_cursor_hit;
+
+    #[test]
+    fn detects_window_hover_and_unlock_hotzone_across_dpi_scales() {
+        // Logical 680x152 window at (100, 200) on 150% DPI (physical 1020x228).
+        let scale = 1.5;
+        let win_x = 150;
+        let win_y = 300;
+        let win_w = 1020;
+        let win_h = 228;
+
+        // Outside the window.
+        assert_eq!(
+            compute_desktop_lyrics_cursor_hit(100.0, 350.0, win_x, win_y, win_w, win_h, scale),
+            Some((false, false))
+        );
+
+        // Over the lyrics body (logical center y = 90) -> hovered, but still click-through.
+        assert_eq!(
+            compute_desktop_lyrics_cursor_hit(
+                win_x as f64 + 340.0 * scale,
+                win_y as f64 + 90.0 * scale,
+                win_x,
+                win_y,
+                win_w,
+                win_h,
+                scale,
+            ),
+            Some((true, false))
+        );
+
+        // Directly over the top-center unlock button (logical x = 340, y = 26).
+        assert_eq!(
+            compute_desktop_lyrics_cursor_hit(
+                win_x as f64 + 340.0 * scale,
+                win_y as f64 + 26.0 * scale,
+                win_x,
+                win_y,
+                win_w,
+                win_h,
+                scale,
+            ),
+            Some((true, true))
+        );
+
+        // Top-right corner inside the window (outside the centered unlock button).
+        assert_eq!(
+            compute_desktop_lyrics_cursor_hit(
+                win_x as f64 + 620.0 * scale,
+                win_y as f64 + 26.0 * scale,
+                win_x,
+                win_y,
+                win_w,
+                win_h,
+                scale,
+            ),
+            Some((true, false))
+        );
+    }
+
+    #[test]
+    fn supports_negative_secondary_monitor_coordinates() {
+        let win_x = -800;
+        let win_y = 100;
+        assert_eq!(
+            compute_desktop_lyrics_cursor_hit(-800.0 + 340.0, 126.0, win_x, win_y, 680, 152, 1.0),
+            Some((true, true))
+        );
+        assert_eq!(
+            compute_desktop_lyrics_cursor_hit(-800.0 + 100.0, 126.0, win_x, win_y, 680, 152, 1.0),
+            Some((true, false))
+        );
+    }
 }

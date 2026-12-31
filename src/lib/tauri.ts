@@ -195,3 +195,105 @@ export async function openExternalUrl(url: string): Promise<void> {
     window.open(trimmed, "_blank", "noopener,noreferrer");
   }
 }
+
+export interface DesktopLyricsWindowOptions {
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  locked?: boolean;
+}
+
+export interface NativeWindowBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export async function openDesktopLyricsWindow(options?: DesktopLyricsWindowOptions): Promise<void> {
+  if (!isTauriRuntime()) return;
+  const { invoke } = await import("@tauri-apps/api/core");
+  await invoke<void>("open_desktop_lyrics_window", {
+    x: options?.x ?? null,
+    y: options?.y ?? null,
+    width: options?.width ?? null,
+    height: options?.height ?? null,
+    locked: options?.locked ?? false,
+  });
+}
+
+export async function closeDesktopLyricsWindow(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  const { invoke } = await import("@tauri-apps/api/core");
+  await invoke<void>("close_desktop_lyrics_window");
+}
+
+export async function setDesktopLyricsLocked(locked: boolean): Promise<void> {
+  if (!isTauriRuntime()) return;
+  const { invoke } = await import("@tauri-apps/api/core");
+  await invoke<void>("set_desktop_lyrics_locked", { locked });
+}
+
+export async function isDesktopLyricsWindowOpen(): Promise<boolean> {
+  if (!isTauriRuntime()) return false;
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<boolean>("is_desktop_lyrics_open");
+}
+
+export async function emitToTauriWindow(
+  targetLabel: string,
+  event: string,
+  payload?: unknown,
+): Promise<void> {
+  if (!isTauriRuntime()) return;
+  const { emitTo } = await import("@tauri-apps/api/event");
+  await emitTo(targetLabel, event, payload);
+}
+
+export async function listenTauriEvent<T>(
+  event: string,
+  handler: (payload: T) => void,
+): Promise<() => void> {
+  if (!isTauriRuntime()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<T>(event, (ev) => handler(ev.payload));
+}
+
+export async function subscribeNativeWindowBounds(
+  onBounds: (bounds: NativeWindowBounds) => void,
+): Promise<() => void> {
+  if (!isTauriRuntime()) return () => {};
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  const win = getCurrentWindow();
+
+  let timer: number | null = null;
+  const scheduleEmit = () => {
+    if (timer !== null) window.clearTimeout(timer);
+    timer = window.setTimeout(async () => {
+      timer = null;
+      try {
+        const [pos, size] = await Promise.all([win.outerPosition(), win.outerSize()]);
+        onBounds({
+          x: pos.x,
+          y: pos.y,
+          width: size.width,
+          height: size.height,
+        });
+      } catch {
+        // Ignore window bounds errors during teardown.
+      }
+    }, 300);
+  };
+
+  const [unlistenMove, unlistenResize] = await Promise.all([
+    win.onMoved(scheduleEmit),
+    win.onResized(scheduleEmit),
+  ]);
+
+  return () => {
+    if (timer !== null) window.clearTimeout(timer);
+    unlistenMove();
+    unlistenResize();
+  };
+}

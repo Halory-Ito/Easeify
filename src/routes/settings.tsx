@@ -13,6 +13,7 @@ import {
 } from "@/features/scraper/hooks/use-scraper-settings";
 import { AboutSection } from "@/features/settings/components/AboutSection";
 import { AudioSourceSection } from "@/features/settings/components/AudioSourceSection";
+import { DesktopLyricsSection } from "@/features/settings/components/DesktopLyricsSection";
 import { AccentColorSelector } from "@/features/settings/components/AccentColorSelector";
 import { FontSelector } from "@/features/settings/components/FontSelector";
 import { FontSizeSelector } from "@/features/settings/components/FontSizeSelector";
@@ -127,6 +128,8 @@ function SettingsPage() {
               onChangeDuration={setSplashDurationSec}
               onPreview={triggerSplashPreview}
             />
+
+            <DesktopLyricsSection />
 
             <AudioSourceSection
               settings={audioSourceSettings}

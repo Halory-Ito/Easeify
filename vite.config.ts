@@ -17,6 +17,7 @@ const appVersion = packageJson.version ?? "0.1.0";
 
 const EAGER_ROUTE_IDS = new Set([
   "/",
+  "/desktop-lyrics",
   "/search",
   "/library",
   "/library/",

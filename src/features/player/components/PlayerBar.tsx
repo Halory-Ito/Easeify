@@ -1,5 +1,6 @@
 import {
   Download,
+  Lock,
   MicVocal,
   ListMusic,
   Pause,
@@ -12,6 +13,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
+import { useEffect, useState } from "react";
 import { LikeTrackButton } from "@/components/LikeTrackButton";
 import { Button } from "@/components/ui/Button";
 import { Slider } from "@/components/ui/slider";
@@ -20,11 +22,13 @@ import { ArtistLinks } from "@/features/catalog/components/CatalogLinks";
 import { useIsTrackLiked, useLibraryActions } from "@/features/library/hooks/use-local-library";
 import { TrackCover } from "@/features/local-music/components/TrackCover";
 import { openDownloadDialog } from "@/features/netease/hooks/use-download-dialog";
+import { useDesktopLyricsStore } from "@/features/player/hooks/use-desktop-lyrics";
 import { usePlayerPlaybackSync } from "@/features/player/hooks/use-player-playback";
 import { useFullscreenPlayer } from "@/features/player/hooks/use-fullscreen-player";
 import { QualitySwitcher } from "@/features/player/components/QualitySwitcher";
 import { audioEngine } from "@/features/player/lib/audio-engine";
 import { selectCurrentTrack, usePlayerStore } from "@/features/player/stores/player-store";
+import { isTauriRuntime } from "@/lib/tauri";
 import { cn, formatDuration } from "@/lib/utils";
 
 export function PlayerBar() {
@@ -47,6 +51,15 @@ export function PlayerBar() {
   const showQueue = usePlayerStore((s) => s.panel === "queue");
   const toggleQueue = usePlayerStore((s) => s.toggleQueue);
   const playbackError = usePlayerStore((s) => s.playbackError);
+
+  const [tauriDesktop, setTauriDesktop] = useState(false);
+  useEffect(() => {
+    setTauriDesktop(isTauriRuntime());
+  }, []);
+  const desktopLyricsOpen = useDesktopLyricsStore((s) => s.open);
+  const desktopLyricsLocked = useDesktopLyricsStore((s) => s.settings.locked);
+  const toggleDesktopLyrics = useDesktopLyricsStore((s) => s.toggleOpen);
+  const toggleDesktopLyricsLocked = useDesktopLyricsStore((s) => s.toggleLocked);
 
   const togglePlay = usePlayerStore((s) => s.togglePlay);
   const nextTrack = usePlayerStore((s) => s.nextTrack);
@@ -273,6 +286,62 @@ export function PlayerBar() {
             </TooltipTrigger>
             <TooltipContent>{showLyrics ? "收起歌词" : "展开歌词"}</TooltipContent>
           </Tooltip>
+          {tauriDesktop ? (
+            <>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="icon"
+                    aria-label="桌面歌词"
+                    aria-pressed={desktopLyricsOpen}
+                    onClick={() => void toggleDesktopLyrics()}
+                    onContextMenu={(event) => {
+                      if (!desktopLyricsOpen) return;
+                      event.preventDefault();
+                      void toggleDesktopLyricsLocked();
+                    }}
+                    className={cn(
+                      "relative text-[0.75rem] font-bold",
+                      desktopLyricsOpen && "text-brand hover:text-brand",
+                    )}
+                  >
+                    <span>词</span>
+                    {desktopLyricsOpen && desktopLyricsLocked ? (
+                      <span
+                        aria-hidden="true"
+                        className="absolute right-0.5 bottom-0.5 flex size-3.5 items-center justify-center rounded-full bg-bg-surface text-brand"
+                      >
+                        <Lock className="size-2.5" />
+                      </span>
+                    ) : null}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  {!desktopLyricsOpen
+                    ? "开启桌面歌词"
+                    : desktopLyricsLocked
+                      ? "关闭桌面歌词（已锁定 · 右键解锁）"
+                      : "关闭桌面歌词（右键锁定）"}
+                </TooltipContent>
+              </Tooltip>
+
+              {desktopLyricsOpen && desktopLyricsLocked ? (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="icon"
+                      aria-label="解锁桌面歌词"
+                      onClick={() => void toggleDesktopLyricsLocked()}
+                      className="text-brand hover:text-brand"
+                    >
+                      <Lock className="h-3.5 w-3.5" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>解锁桌面歌词</TooltipContent>
+                </Tooltip>
+              ) : null}
+            </>
+          ) : null}
           <Tooltip>
             <TooltipTrigger asChild>
               <Button

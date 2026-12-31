@@ -156,6 +156,13 @@ html[data-splash-pending="true"] body::before {
   pointer-events: auto;
 }
 
+/* Transparent surface for the floating desktop lyrics window */
+html[data-transparent="true"],
+html[data-transparent="true"] body {
+  background-color: transparent !important;
+  overflow: hidden;
+}
+
 /* Smooth cross-fade for theme switching (View Transitions API) */
 @keyframes theme-fade-out {
   from {
