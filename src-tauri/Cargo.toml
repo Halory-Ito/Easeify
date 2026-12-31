@@ -1,6 +1,6 @@
 [package]
 name = "easeify"
-version = "0.2.0"
+version = "0.2.1"
 description = "Easeify — Local-First Music Player"
 authors = ["Easeify"]
 edition = "2021"
