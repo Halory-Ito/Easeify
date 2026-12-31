@@ -146,6 +146,16 @@ html[data-theme="light"] {
   }
 }
 
+/* Pre-paint splash curtain: keeps app content hidden before SplashScreenOverlay mounts */
+html[data-splash-pending="true"] body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 99;
+  background-color: var(--color-bg-base);
+  pointer-events: auto;
+}
+
 /* Smooth cross-fade for theme switching (View Transitions API) */
 @keyframes theme-fade-out {
   from {

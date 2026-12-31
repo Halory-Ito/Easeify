@@ -5,9 +5,13 @@ import {
   detectSplashMediaKind,
   formatSplashDuration,
   parseSplashSettings,
+  shouldShowSplashOnBoot,
+  SPLASH_BOOT_SCRIPT,
   SPLASH_DEFAULT_DURATION_SEC,
   SPLASH_MAX_DURATION_SEC,
   SPLASH_MIN_DURATION_SEC,
+  SPLASH_PENDING_ATTR,
+  SPLASH_STORAGE_KEY,
 } from "@/features/settings/utils/splash-screen";
 
 describe("splash-screen utils", () => {
@@ -56,5 +60,21 @@ describe("splash-screen utils", () => {
   it("formats splash duration cleanly", () => {
     expect(formatSplashDuration(2.5)).toBe("2.5 秒");
     expect(formatSplashDuration(3)).toBe("3 秒");
+  });
+
+  it("detects whether boot curtain should be enabled from stored splash settings", () => {
+    expect(shouldShowSplashOnBoot(null)).toBe(false);
+    expect(shouldShowSplashOnBoot(JSON.stringify({ enabled: false, mediaKind: "image" }))).toBe(
+      false,
+    );
+    expect(shouldShowSplashOnBoot(JSON.stringify({ enabled: true, mediaKind: null }))).toBe(false);
+    expect(shouldShowSplashOnBoot(JSON.stringify({ enabled: true, mediaKind: "image" }))).toBe(
+      true,
+    );
+    expect(shouldShowSplashOnBoot(JSON.stringify({ enabled: true, mediaKind: "video" }))).toBe(
+      true,
+    );
+    expect(SPLASH_BOOT_SCRIPT).toContain(SPLASH_STORAGE_KEY);
+    expect(SPLASH_BOOT_SCRIPT).toContain(SPLASH_PENDING_ATTR);
   });
 });

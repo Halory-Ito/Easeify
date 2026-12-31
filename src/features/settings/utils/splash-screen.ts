@@ -11,6 +11,14 @@ export const SPLASH_STORAGE_KEY = "easeify:splash";
 export const SPLASH_ASSET_KEY = "easeify:splash";
 export const SPLASH_CHANGE_EVENT = "easeify:splash-change";
 export const SPLASH_PREVIEW_EVENT = "easeify:splash-preview";
+export const SPLASH_PENDING_ATTR = "data-splash-pending";
+
+/**
+ * Inline boot script executed synchronously in `<head>` before `<body>` paints.
+ * Applies the saved theme and marks `data-splash-pending="true"` when an enabled
+ * splash screen is configured, preventing page content from flashing beforehand.
+ */
+export const SPLASH_BOOT_SCRIPT = `(function(){try{var d=document.documentElement;var isLyrics=location.pathname==="/desktop-lyrics";if(isLyrics){d.setAttribute("data-transparent","true");}var t=localStorage.getItem("easeify:theme");var r=t==="light"||(t==="system"&&window.matchMedia("(prefers-color-scheme: light)").matches)?"light":"dark";d.dataset.theme=r;d.classList.toggle("dark",r==="dark");if(isLyrics)return;var s=localStorage.getItem(${JSON.stringify(SPLASH_STORAGE_KEY)});if(s){var p=JSON.parse(s);if(p&&p.enabled&&(p.mediaKind==="image"||p.mediaKind==="video")){d.setAttribute(${JSON.stringify(SPLASH_PENDING_ATTR)},"true");}}}catch(e){}})();`;
 
 export const SPLASH_MIN_DURATION_SEC = 1;
 export const SPLASH_MAX_DURATION_SEC = 10;
@@ -75,6 +83,11 @@ export function parseSplashSettings(raw: string | null): SplashScreenSettings {
   } catch {
     return DEFAULT_SPLASH_SETTINGS;
   }
+}
+
+export function shouldShowSplashOnBoot(raw: string | null): boolean {
+  const parsed = parseSplashSettings(raw);
+  return Boolean(parsed.enabled && parsed.mediaKind);
 }
 
 export function formatSplashDuration(durationSec: number): string {

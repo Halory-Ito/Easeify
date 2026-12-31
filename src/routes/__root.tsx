@@ -29,6 +29,7 @@ import { useLanguageSync } from "@/features/settings/hooks/use-language";
 import { useRadiusSync } from "@/features/settings/hooks/use-radius";
 import { useThemeSync } from "@/features/settings/hooks/use-theme";
 import { useTitleBarSync } from "@/features/settings/hooks/use-titlebar";
+import { SPLASH_BOOT_SCRIPT } from "@/features/settings/utils/splash-screen";
 import type { Playlist, PlaylistFolder } from "@/lib/db/db";
 import type { RouterContext } from "@/router";
 import appCss from "@/styles/app.css?url";
@@ -217,9 +218,10 @@ function RootComponent() {
 
 function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <html lang="zh-CN" data-theme="dark" className="dark">
+    <html lang="zh-CN" data-theme="dark" className="dark" suppressHydrationWarning>
       <head>
         <HeadContent />
+        <script dangerouslySetInnerHTML={{ __html: SPLASH_BOOT_SCRIPT }} />
       </head>
       <body>
         {children}

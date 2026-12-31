@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   clampSplashDuration,
   DEFAULT_SPLASH_SETTINGS,
@@ -6,6 +6,7 @@ import {
   parseSplashSettings,
   SPLASH_ASSET_KEY,
   SPLASH_CHANGE_EVENT,
+  SPLASH_PENDING_ATTR,
   SPLASH_PREVIEW_EVENT,
   SPLASH_STORAGE_KEY,
   SPLASH_TRANSITION_MS,
@@ -14,9 +15,16 @@ import {
 } from "@/features/settings/utils/splash-screen";
 import { getEaseifyDb } from "@/lib/db/db";
 
-export type SplashOverlayPhase = "hidden" | "entering" | "visible" | "exiting";
+export type SplashOverlayPhase = "hidden" | "loading" | "entering" | "visible" | "exiting";
 
-let initialSplashConsumed = false;
+const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
+
+let initialSplashFinished = false;
+
+function clearSplashPendingFlag(): void {
+  if (typeof document === "undefined") return;
+  document.documentElement.removeAttribute(SPLASH_PENDING_ATTR);
+}
 
 export function readSplashSettings(): SplashScreenSettings {
   if (typeof window === "undefined") return DEFAULT_SPLASH_SETTINGS;
@@ -234,6 +242,7 @@ export function useSplashScreenSettings() {
 
 export function useSplashOverlay() {
   const [phase, setPhase] = useState<SplashOverlayPhase>("hidden");
+  const [isPreview, setIsPreview] = useState(false);
   const [mediaUrl, setMediaUrl] = useState("");
   const [mediaKind, setMediaKind] = useState<SplashMediaKind | null>(null);
 
@@ -270,6 +279,9 @@ export function useSplashOverlay() {
 
   const dismiss = useCallback(() => {
     if (phaseRef.current === "hidden" || phaseRef.current === "exiting") return;
+    runIdRef.current += 1;
+    initialSplashFinished = true;
+    clearSplashPendingFlag();
     clearTimers();
     setPhase("exiting");
     exitTimerRef.current = window.setTimeout(() => {
@@ -298,23 +310,32 @@ export function useSplashOverlay() {
   );
 
   const startPlayback = useCallback(
-    async (isPreview: boolean) => {
+    async (preview: boolean) => {
       const runId = ++runIdRef.current;
       clearTimers();
       revokeCurrentUrl();
+      setIsPreview(preview);
 
       const current = readSplashSettings();
-      const shouldRun = isPreview
+      const shouldRun = preview
         ? Boolean(current.mediaKind)
         : Boolean(current.enabled && current.mediaKind);
 
       if (!shouldRun || !current.mediaKind) {
+        if (!preview) initialSplashFinished = true;
+        clearSplashPendingFlag();
         setPhase("hidden");
         return;
       }
 
+      if (!preview) {
+        setPhase("loading");
+      }
+
       const db = getEaseifyDb();
       if (!db) {
+        if (!preview) initialSplashFinished = true;
+        clearSplashPendingFlag();
         setPhase("hidden");
         return;
       }
@@ -323,16 +344,29 @@ export function useSplashOverlay() {
         const asset = await db.appAssets.get(SPLASH_ASSET_KEY);
         if (runId !== runIdRef.current) return;
         if (!asset?.blob) {
+          if (!preview) initialSplashFinished = true;
+          clearSplashPendingFlag();
           setPhase("hidden");
           return;
         }
         const nextUrl = URL.createObjectURL(asset.blob);
+        if (current.mediaKind === "image" && typeof Image !== "undefined") {
+          const probe = new Image();
+          probe.src = nextUrl;
+          await probe.decode().catch(() => {});
+          if (runId !== runIdRef.current) {
+            URL.revokeObjectURL(nextUrl);
+            return;
+          }
+        }
         mediaUrlRef.current = nextUrl;
         setMediaKind(current.mediaKind);
         setMediaUrl(nextUrl);
         scheduleVisiblePhase(current.durationSec);
       } catch {
         if (runId === runIdRef.current) {
+          if (!preview) initialSplashFinished = true;
+          clearSplashPendingFlag();
           setPhase("hidden");
         }
       }
@@ -340,13 +374,19 @@ export function useSplashOverlay() {
     [clearTimers, revokeCurrentUrl, scheduleVisiblePhase],
   );
 
-  useEffect(() => {
-    if (!initialSplashConsumed) {
-      initialSplashConsumed = true;
+  useIsomorphicLayoutEffect(() => {
+    if (!initialSplashFinished) {
       const initial = readSplashSettings();
       if (initial.enabled && initial.mediaKind) {
+        setIsPreview(false);
+        setPhase("loading");
         void startPlayback(false);
+      } else {
+        initialSplashFinished = true;
+        clearSplashPendingFlag();
       }
+    } else {
+      clearSplashPendingFlag();
     }
 
     const handlePreview = () => {
@@ -362,6 +402,13 @@ export function useSplashOverlay() {
     };
   }, [startPlayback, clearTimers, revokeCurrentUrl]);
 
+  // Once the z-[100] overlay is mounted on screen, lift the z-[99] pre-paint curtain.
+  useEffect(() => {
+    if (phase !== "hidden") {
+      clearSplashPendingFlag();
+    }
+  }, [phase]);
+
   useEffect(() => {
     if (phase === "hidden") return;
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -375,6 +422,7 @@ export function useSplashOverlay() {
 
   return {
     phase,
+    isPreview,
     mediaUrl,
     mediaKind,
     dismiss,
