@@ -15,6 +15,19 @@ const packageJson = JSON.parse(
 };
 const appVersion = packageJson.version ?? "0.1.0";
 
+const EAGER_ROUTE_IDS = new Set([
+  "/",
+  "/search",
+  "/library",
+  "/library/",
+  "/library/tracks",
+  "/library/playlists",
+  "/library/albums",
+  "/library/artists",
+  "/liked",
+  "/settings",
+]);
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, ".", ["TAURI_"]);
   const isTauri = mode === "tauri" || Boolean(env.TAURI_ENV_PLATFORM || env.TAURI_BUILD);
@@ -50,8 +63,13 @@ export default defineConfig(({ mode }) => {
         },
       },
       tailwindcss(),
-      tanstackStart(
-        isTauri
+      tanstackStart({
+        router: {
+          codeSplittingOptions: {
+            splitBehavior: ({ routeId }) => (EAGER_ROUTE_IDS.has(routeId) ? [] : undefined),
+          },
+        },
+        ...(isTauri
           ? {
               spa: {
                 enabled: true,
@@ -60,8 +78,8 @@ export default defineConfig(({ mode }) => {
                 },
               },
             }
-          : undefined,
-      ),
+          : {}),
+      }),
       viteReact(),
     ],
     staged: {

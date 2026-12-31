@@ -83,8 +83,8 @@ const playlistInputSchema = z.object({
 });
 
 async function loadNeteaseApi() {
-  const { createRequire } = await import("node:module");
-  return createRequire(import.meta.url)("@neteasecloudmusicapienhanced/api");
+  const { getLazyNeteaseApi } = await import("./netease-api-loader");
+  return getLazyNeteaseApi();
 }
 
 export const searchNeteaseFn = createServerFn({ method: "POST" })

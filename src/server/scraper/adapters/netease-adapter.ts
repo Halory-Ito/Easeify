@@ -1,17 +1,11 @@
-import { createRequire } from "node:module";
 import {
   createNeteaseScraperAdapter,
   type NeteaseScraperApiModule,
 } from "@/lib/netease-core/scraper-adapter";
-
-let cachedApiModule: NeteaseScraperApiModule | null = null;
+import { getLazyNeteaseApi } from "@/server/netease-api-loader";
 
 function getNeteaseApi(): NeteaseScraperApiModule {
-  if (!cachedApiModule) {
-    const require = createRequire(import.meta.url);
-    cachedApiModule = require("@neteasecloudmusicapienhanced/api") as NeteaseScraperApiModule;
-  }
-  return cachedApiModule;
+  return getLazyNeteaseApi();
 }
 
 /**

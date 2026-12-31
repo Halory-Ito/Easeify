@@ -185,10 +185,16 @@ export function useDailyPlaylistAutoSync(client: QueryClient, playlists: Playlis
   const pendingCycleKey = getNeteaseRefreshCycleKey();
   const hasDuePlaylists = playlists.some((item) => needsDynamicPlaylistSync(item, pendingCycleKey));
 
+  // Defer initial background sync briefly so startup navigation and profile loading
+  // are never queued behind dynamic playlist sync requests.
   useEffect(() => {
-    if (hasDuePlaylists) {
+    if (!hasDuePlaylists) return;
+    const timerId = window.setTimeout(() => {
       void runSync();
-    }
+    }, 1500);
+    return () => {
+      window.clearTimeout(timerId);
+    };
   }, [hasDuePlaylists, runSync]);
 
   // Trigger when returning to the app or crossing the next 06:00 Beijing Time refresh boundary.
